@@ -107,7 +107,7 @@ async function sendAdminStats(env, chatId) {
     q("SELECT COUNT(*) AS count FROM telegram_media"),
     q("SELECT COUNT(*) AS count FROM user_entitlements WHERE premium_lifetime=1")
   ]);
-  await telegramApi(env,"sendMessage",{chat_id:chatId,text:"📊 إحصائيات CHANNEL ID\\n\\n👥 المستخدمون: "+users+"\\n🟢 النشطون آخر 7 أيام: "+active+"\\n📢 القنوات المرتبطة: "+channels+"\\n📄 مجموع الصفحات: "+pages+"\\n✅ الصفحات المنشورة: "+published+"\\n📝 المسودات: "+drafts+"\\n🚀 المنشورات المنشورة: "+posts+"\\n⏳ طلبات النشر المعلقة: "+pending+"\\n🗂 ملفات الوسائط: "+media+"\\n⭐ Premium Lifetime: "+premium,reply_markup:{inline_keyboard:[[{text:"تحديث الإحصائيات",callback_data:"admin:stats"}],[{text:"فتح التطبيق",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
+  await telegramApi(env,"sendMessage",{chat_id:chatId,text:"📊 إحصائيات CHANNEL ID\n\n👥 المستخدمون: "+users+"\n🟢 النشطون آخر 7 أيام: "+active+"\n📢 القنوات المرتبطة: "+channels+"\n📄 مجموع الصفحات: "+pages+"\n✅ الصفحات المنشورة: "+published+"\n📝 المسودات: "+drafts+"\n🚀 المنشورات المنشورة: "+posts+"\n⏳ طلبات النشر المعلقة: "+pending+"\n🗂 ملفات الوسائط: "+media+"\n⭐ Premium Lifetime: "+premium,reply_markup:{inline_keyboard:[[{text:"تحديث الإحصائيات",callback_data:"admin:stats"}],[{text:"فتح التطبيق",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
 }
 async function handleBotCallback(callback, env) {
   if(callback.data==="member:check") {
@@ -228,7 +228,7 @@ async function handleBotUpdate(request, env) {
     return json({ok:true});
   }
   if (text.startsWith("/start")) {
-    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"أهلاً بيك في CHANNEL ID!\\n\\nخلّي قناتك إلها مساحة وهوية خاصة. صمّم صفحتك، خصّص شكلها، وراجع النشر قبل ما يظهر للناس.",reply_markup:{inline_keyboard:[[{text:"فتح CHANNEL ID",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}],[{text:"ربط قناة",callback_data:"menu:link"},{text:"مكتبتي",callback_data:"menu:library"}]]}});
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"أهلاً بيك في CHANNEL ID!\n\nخلّي قناتك إلها مساحة وهوية خاصة. صمّم صفحتك، خصّص شكلها، وراجع النشر قبل ما يظهر للناس.",reply_markup:{inline_keyboard:[[{text:"فتح CHANNEL ID",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}],[{text:"ربط قناة",callback_data:"menu:link"},{text:"مكتبتي",callback_data:"menu:library"}]]}});
     return json({ok:true});
   }
   if (text.startsWith("/link")) {
