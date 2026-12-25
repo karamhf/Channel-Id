@@ -13,8 +13,8 @@ const api = async (path, options = {}) => {
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const uid = () => crypto.randomUUID();
 const freeTypes = ["ProfileCard","AboutMe","Avatar","SocialLinks","Biography","PersonalInformation","Image","ImageBanner","Clock","Countdown","InformationCard","CustomText","Divider","Spacer","Buttons","Cards","ColorBlocks"];
-const allTypes = [...freeTypes,...premiumTypes];
 const premiumTypes = ["Gallery","VideoGallery","MusicPlayer","Statistics","Containers","BackgroundSections"];
+const allTypes = [...freeTypes,...premiumTypes];
 const labels = {ProfileCard:"Profile card",AboutMe:"About me",Avatar:"Avatar",SocialLinks:"Social links",Biography:"Biography",PersonalInformation:"Personal information",Image:"Image",ImageBanner:"Image banner",Gallery:"Gallery (Premium)",VideoGallery:"Video gallery (Premium)",MusicPlayer:"Music player (Premium)",Clock:"Clock",Countdown:"Countdown",Statistics:"Statistics (Premium)",InformationCard:"Information card",CustomText:"Text",Divider:"Divider",Spacer:"Spacer",Buttons:"Buttons",Cards:"Cards",Containers:"Containers (Premium)",BackgroundSections:"Background sections (Premium)",ColorBlocks:"Color blocks"};
 let pages=[], channels=[], templates=[], media=[], currentPage=null, documentState=null, showBlockPicker=false;
 const showError = message => { root.innerHTML = '<div class="notice">' + esc(message) + '</div>'; };
