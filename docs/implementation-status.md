@@ -1,26 +1,27 @@
 # Implementation status
 
 ## Deployed foundation
-- Cloudflare Worker channel-id-api, static Mini App assets and D1 binding.
-- Telegram Mini App initData validation (requires BOT_TOKEN secret).
-- Public templates and published-page lookup.
-- Page draft API and plan-limit foundation.
-- Existing D1 database channel-id; do not replace it.
+- Cloudflare Worker channel-id-api with static Mini App assets.
+- Existing D1 database channel-id is connected; the separate wish2game database is untouched.
+- Telegram Mini App initData validation is implemented; requires BOT_TOKEN secret.
+- Public templates, published-page lookup and page-draft API foundation.
+- Free/Premium page and widget limits are checked by the API.
 
-## Added in source
-- Telegram media library migration for photos, audio, video, voice, animation and documents.
-- Bot webhook handler with Telegram secret-token validation, user registration, /start and /library responses.
-- Media catalogue API for authenticated Mini App sessions.
-- Media proxy endpoint: media is served only when its ID is referenced by a published page version.
-- Public renderer support for Telegram-hosted Image and MusicPlayer widgets.
-- Incoming file size guard currently set to 20 MB. R2 is not used.
+## Added and deployed
+- Telegram media library: photos, audio, video, voice, animation and documents.
+- Bot webhook validates Telegram's secret-token header and registers users.
+- /start, /link and /library bot commands.
+- Channel ownership linking: creator requests a short-lived code, adds the bot as a channel admin, posts the code, and the Worker verifies the requesting account is the channel creator using getChatMember before assigning owner role.
+- Media catalogue API and Mini App library panel.
+- Media proxy endpoint serves a file only if its ID is referenced in a published page version.
+- Public Image and MusicPlayer widgets can render Telegram-hosted media.
+- D1 migrations 0002_telegram_media.sql and 0003_channel_linking.sql have been applied to the existing channel-id database.
 
-## Still required
-1. Apply migration 0002_telegram_media.sql and deploy the latest Worker source.
-2. Set Worker secrets BOT_TOKEN and WEBHOOK_SECRET, then register the Telegram webhook.
-3. Finish channel linking and ownership verification.
-4. Complete the drag-and-drop editor and media-picker controls.
-5. Complete preview, explicit publication approval and channel posting.
-6. Implement Telegram Stars invoices/refunds, admin tooling, automated tests and rate limiting.
+## Remaining before a real user test
+1. Create the bot and set Worker secrets BOT_TOKEN and WEBHOOK_SECRET securely.
+2. Register the Telegram webhook using the Worker endpoint.
+3. Add a media picker and complete the drag-and-drop page editor.
+4. Implement draft preview, explicit approval, publication and channel posting.
+5. Implement Telegram Stars billing/refunds, admin dashboard, tests and rate limiting.
 
-No paid Cloudflare services or R2 were enabled. Telegram API constraints and provider quotas apply.
+Media files remain on Telegram; D1 stores only metadata and file identifiers. Current bot download handling is limited to 20 MB because of Telegram Bot API download constraints. R2 and paid Cloudflare services remain disabled.
