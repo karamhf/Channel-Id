@@ -16,7 +16,7 @@ const freeTypes = ["ProfileCard","AboutMe","Avatar","SocialLinks","Biography","P
 const allTypes = [...freeTypes,...premiumTypes];
 const premiumTypes = ["Gallery","VideoGallery","MusicPlayer","Statistics","Containers","BackgroundSections"];
 const labels = {ProfileCard:"Profile card",AboutMe:"About me",Avatar:"Avatar",SocialLinks:"Social links",Biography:"Biography",PersonalInformation:"Personal information",Image:"Image",ImageBanner:"Image banner",Gallery:"Gallery (Premium)",VideoGallery:"Video gallery (Premium)",MusicPlayer:"Music player (Premium)",Clock:"Clock",Countdown:"Countdown",Statistics:"Statistics (Premium)",InformationCard:"Information card",CustomText:"Text",Divider:"Divider",Spacer:"Spacer",Buttons:"Buttons",Cards:"Cards",Containers:"Containers (Premium)",BackgroundSections:"Background sections (Premium)",ColorBlocks:"Color blocks"};
-let pages=[], channels=[], templates=[], media=[], currentPage=null, documentState=null;
+let pages=[], channels=[], templates=[], media=[], currentPage=null, documentState=null, showBlockPicker=false;
 const showError = message => { root.innerHTML = '<div class="notice">' + esc(message) + '</div>'; };
 const notice = (message, kind="success") => { const el=document.querySelector("#editorNotice"); if(el){el.className="notice "+kind;el.textContent=message;} };
 function widgetDefaults(type) {
@@ -46,7 +46,7 @@ function editorMarkup() {
   const d=documentState;
   return '<div class="editor-top"><button class="btn secondary" data-action="back">← Pages</button><span class="pill">DRAFT</span></div><section class="hero compact"><p class="eyebrow">PAGE STUDIO</p><h1>Shape your<br><em>identity.</em></h1><p class="muted">Add blocks, edit their content, then save your draft.</p></section><div class="editor-toolbar"><label>Accent colour <input id="accent" type="color" value="'+esc(d.theme?.accent||"#5267d8")+'"></label><button class="btn secondary" data-action="add">＋ Add block</button></div><div id="widgetList">'+(d.widgets.length?d.widgets.map(widgetCard).join(""):'<div class="empty"><strong>Your page is blank</strong><p>Add your first block to start building.</p></div>')+'</div><div id="editorNotice" class="notice" hidden></div><div class="sticky-actions"><button class="btn secondary" data-action="save">Save draft</button><button class="btn" data-action="publish">Request publication</button></div>';
 }
-function renderEditor() { root.innerHTML=editorMarkup(); }
+function renderEditor() { root.innerHTML=editorMarkup(); if(showBlockPicker){const picker=document.createElement("section");picker.className="create-panel";picker.innerHTML="<h2>اختار العنصر</h2><div class=\"grid\">"+allTypes.map(t=>"<button class=\"btn secondary\" data-type=\""+esc(t)+"\">"+esc(labels[t]||t)+"</button>").join("")+"</div><button class=\"btn secondary\" data-action=\"cancel-add\">إلغاء</button>";root.querySelector("#widgetList").before(picker);}}
 async function openEditor(id) {
   const result=await api("/api/pages/"+encodeURIComponent(id));
   currentPage=result.page;
@@ -56,7 +56,7 @@ async function openEditor(id) {
 }
 function renderDashboard() {
   const channelOptions=channels.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.title)+'</option>').join("");
-  root.innerHTML='<section class="hero"><p class="eyebrow">WELCOME'+(tg?.initDataUnsafe?.user?.first_name?', '+esc(tg.initDataUnsafe.user.first_name).toUpperCase():'')+'</p><h1>Make it<br><em>yours.</em></h1><p class="muted">Your channel spaces, all in one place.</p></section><div class="section-head"><div><h2>Your pages</h2><p>Open a page to edit its design.</p></div></div><div class="grid">'+(pages.length?pages.map(p=>'<button class="card page-card page-open" data-page="'+esc(p.id)+'"><span><strong>'+esc(p.title)+'</strong><small>'+esc(p.status)+' · '+esc(p.channel_id)+'</small></span><span class="pill">EDIT →</span></button>').join(""):'<div class="empty"><strong>No pages yet</strong><p>Link your Telegram channel using /link in the bot, then create a page here.</p></div>')+'</div><section class="create-panel"><h2>Create a page</h2><p class="muted small">Free accounts can create one page per channel.</p><label>Channel<select id="newChannel"><option value="">Choose a linked channel…</option>'+channelOptions+'</select></label><label>Page title<input id="newTitle" maxlength="100" placeholder="My channel"></label><button class="btn" data-action="create" '+(!channels.length?"disabled":"")+' >Create page</button></section><div class="section-head"><div><h2>Templates</h2><p>Starting points for your page.</p></div></div><div class="grid">'+templates.map(t=>'<article class="card"><span class="pill">'+esc(t.access_level)+'</span><h3>'+esc(t.name)+'</h3><p>'+esc(t.description||"A starting point for your channel identity.")+'</p></article>').join("")+'</div><div class="section-head"><div><h2>Media library</h2><p>Send photos and audio to the bot to use them in your page.</p></div></div><div class="grid">'+(media.length?media.map(m=>'<div class="card"><strong>'+esc(m.file_name||m.title||m.media_type)+'</strong><p>'+esc(m.media_type)+' · '+Math.round((m.size_bytes||0)/1024)+' KB</p></div>').join(""):'<div class="empty"><strong>Library is empty</strong><p>Send media to your CHANNEL ID bot.</p></div>')+'</div>';
+  root.innerHTML='<section class="hero"><p class="eyebrow">WELCOME'+(tg?.initDataUnsafe?.user?.first_name?', '+esc(tg.initDataUnsafe.user.first_name).toUpperCase():'')+'</p><h1>Make it<br><em>yours.</em></h1><p class="muted">Your channel spaces, all in one place.</p></section><div class="section-head"><div><h2>Your pages</h2><p>Open a page to edit its design.</p></div></div><div class="grid">'+(pages.length?pages.map(p=>'<button class="card page-card page-open" data-page="'+esc(p.id)+'"><span><strong>'+esc(p.title)+'</strong><small>'+esc(p.status)+' · '+esc(p.channel_id)+'</small></span><span class="pill">EDIT →</span></button>').join(""):'<div class="empty"><strong>No pages yet</strong><p>اربط قناتك من زر «ربط قناة» في البوت، وبعدها ارجع هنا وأنشئ صفحتك.</p></div>')+'</div><section class="create-panel"><h2>Create a page</h2><p class="muted small">Free accounts can create one page per channel.</p><label>Channel<select id="newChannel"><option value="">Choose a linked channel…</option>'+channelOptions+'</select></label><label>Page title<input id="newTitle" maxlength="100" placeholder="My channel"></label><button class="btn" data-action="create" '+(!channels.length?"disabled":"")+' >Create page</button></section><div class="section-head"><div><h2>Templates</h2><p>Starting points for your page.</p></div></div><div class="grid">'+templates.map(t=>'<article class="card"><span class="pill">'+esc(t.access_level)+'</span><h3>'+esc(t.name)+'</h3><p>'+esc(t.description||"A starting point for your channel identity.")+'</p></article>').join("")+'</div><div class="section-head"><div><h2>Media library</h2><p>Send photos and audio to the bot to use them in your page.</p></div></div><div class="grid">'+(media.length?media.map(m=>'<div class="card"><strong>'+esc(m.file_name||m.title||m.media_type)+'</strong><p>'+esc(m.media_type)+' · '+Math.round((m.size_bytes||0)/1024)+' KB</p></div>').join(""):'<div class="empty"><strong>Library is empty</strong><p>Send media to your CHANNEL ID bot.</p></div>')+'</div>';
 }
 async function loadDashboard() {
   if(!tg?.initData){connection.textContent="Open in Telegram";root.innerHTML='<section class="hero"><p class="eyebrow">TELEGRAM MINI APP</p><h1>Your channel.<br><em>Your space.</em></h1><p class="muted">Open this page from the CHANNEL ID bot to manage your pages.</p></section><div class="empty"><strong>Telegram session required</strong><p>This dashboard runs inside Telegram.</p></div>';return;}
@@ -89,6 +89,7 @@ async function saveDraft() {
 root.addEventListener("click",async e=>{
   const pageButton=e.target.closest("[data-page]");
   if(pageButton){try{await openEditor(pageButton.dataset.page);}catch(err){showError(err.message);}return;}
+  const typeButton=e.target.closest("[data-type]"); if(typeButton){documentState.widgets.push(widgetDefaults(typeButton.dataset.type));showBlockPicker=false;renderEditor();return;}
   const button=e.target.closest("[data-action]"); if(!button)return;
   const action=button.dataset.action;
   try {
@@ -99,13 +100,8 @@ root.addEventListener("click",async e=>{
       const result=await api("/api/pages",{method:"POST",body:JSON.stringify({channelId,title})});
       await openEditor(result.page.id);
     }
-    if(action==="add"){
-      const type=prompt("Choose a block by number or type name:\n"+allTypes.map((t,i)=>(i+1)+". "+labels[t]).join("\n"));
-      if(!type)return;
-      const chosen=allTypes.find(t=>t.toLowerCase()===type.toLowerCase())||allTypes[Number(type)-1];
-      if(!chosen)throw new Error("Unknown block type.");
-      documentState.widgets.push(widgetDefaults(chosen));renderEditor();
-    }
+    if(action==="add"){showBlockPicker=true;renderEditor();}
+    if(action==="cancel-add"){showBlockPicker=false;renderEditor();}
     if(action==="remove"){documentState.widgets.splice(Number(button.dataset.index),1);renderEditor();}
     if(action==="up"||action==="down"){
       const i=Number(button.dataset.index),j=action==="up"?i-1:i+1;
