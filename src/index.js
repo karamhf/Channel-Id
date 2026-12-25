@@ -1,0 +1,141 @@
+const headers = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store",
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET,POST,PUT,OPTIONS",
+  "access-control-allow-headers": "content-type,x-telegram-init-data",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin"
+};
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers });
+const fail = (message, status = 400) => json({ error: message }, status);
+const id = () => crypto.randomUUID();
+const allowedWidgets = new Set([
+  "ProfileCard","AboutMe","Avatar","SocialLinks","Biography","PersonalInformation",
+  "Image","Gallery","ImageBanner","VideoGallery","MusicPlayer","Clock","Countdown",
+  "Statistics","InformationCard","CustomText","Divider","Spacer","Buttons","Cards",
+  "Containers","BackgroundSections","ColorBlocks"
+]);
+function validDocument(doc) {
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return false;
+  if (doc.schemaVersion !== 1 || !Array.isArray(doc.widgets) || doc.widgets.length > 100) return false;
+  if (doc.theme !== undefined && (typeof doc.theme !== "object" || Array.isArray(doc.theme))) return false;
+  for (const w of doc.widgets) {
+    if (!w || typeof w !== "object" || typeof w.id !== "string" || typeof w.type !== "string" || !allowedWidgets.has(w.type)) return false;
+    if (w.properties !== undefined && (typeof w.properties !== "object" || w.properties === null || Array.isArray(w.properties))) return false;
+    const raw = JSON.stringify(w);
+    if (raw.length > 20000 || /<script|javascript:|onerror\s*=|onload\s*=/i.test(raw)) return false;
+  }
+  return true;
+}
+async function hmac(keyBytes, data) {
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, data));
+}
+function hex(bytes) { return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join(""); }
+function equal(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function verifyTelegram(initData, botToken) {
+  if (!initData || !botToken) return null;
+  const params = new URLSearchParams(initData);
+  const receivedHash = params.get("hash");
+  const authDate = Number(params.get("auth_date"));
+  if (!receivedHash || !Number.isFinite(authDate) || Math.abs(Date.now() / 1000 - authDate) > 86400) return null;
+  params.delete("hash");
+  const check = Array.from(params.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([k,v]) => k + "=" + v).join("\n");
+  const secret = await hmac(new TextEncoder().encode(botToken), new TextEncoder().encode("WebAppData"));
+  const calculated = hex(await hmac(secret, new TextEncoder().encode(check)));
+  if (!equal(calculated, receivedHash)) return null;
+  try {
+    const user = JSON.parse(params.get("user") || "null");
+    return user && user.id ? user : null;
+  } catch { return null; }
+}
+async function authenticated(request, env) {
+  if (!env.BOT_TOKEN) return { error: "Telegram authentication is not configured", status: 503 };
+  const user = await verifyTelegram(request.headers.get("x-telegram-init-data"), env.BOT_TOKEN);
+  if (!user) return { error: "Invalid or expired Telegram session", status: 401 };
+  const telegramId = String(user.id);
+  await env.DB.prepare(
+    "INSERT INTO users (id,telegram_id,username,first_name,last_name,language_code,is_premium,last_seen_at) VALUES (?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,language_code=excluded.language_code,is_premium=excluded.is_premium,last_seen_at=datetime('now'),updated_at=datetime('now')"
+  ).bind(telegramId,telegramId,user.username || null,user.first_name || null,user.last_name || null,user.language_code || null,user.is_premium ? 1 : 0).run();
+  return { user: { id: telegramId, telegram_id: telegramId, username: user.username || null, first_name: user.first_name || null } };
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    try {
+      if (request.method === "GET" && (path === "/" || path === "/health")) {
+        const row = await env.DB.prepare("SELECT COUNT(*) AS count FROM users").first();
+        return json({ service: "CHANNEL ID API", status: "ok", database: "connected", users: row.count, timestamp: new Date().toISOString() });
+      }
+      if (request.method === "GET" && path === "/api/templates") {
+        const result = await env.DB.prepare("SELECT id,name,description,category,access_level,document_json,preview_url,version FROM templates WHERE is_active=1 ORDER BY name").all();
+        return json({ templates: (result.results || []).map(t => ({ ...t, document: JSON.parse(t.document_json), document_json: undefined })) });
+      }
+      if (request.method === "GET" && path.startsWith("/api/public/")) {
+        const pageId = decodeURIComponent(path.slice("/api/public/".length));
+        if (!pageId || pageId.length > 128) return fail("Invalid page identifier");
+        const row = await env.DB.prepare(
+          "SELECT p.id,p.title,p.slug,p.status,v.version_number,v.schema_version,v.document_json FROM pages p JOIN page_versions v ON v.id=p.published_version_id WHERE (p.id=? OR p.slug=?) AND p.status='published' LIMIT 1"
+        ).bind(pageId,pageId).first();
+        if (!row) return fail("Page not found",404);
+        let document;
+        try { document = JSON.parse(row.document_json); } catch { return fail("Published page is unavailable",500); }
+        return json({ page: { id: row.id, title: row.title, slug: row.slug, version: row.version_number, schemaVersion: row.schema_version, document } });
+      }
+      if (request.method === "POST" && path === "/api/auth/telegram") {
+        const auth = await authenticated(request, env);
+        if (auth.error) return fail(auth.error,auth.status);
+        return json({ authenticated: true, user: auth.user });
+      }
+      if (request.method === "GET" && path === "/api/pages") {
+        const auth = await authenticated(request, env);
+        if (auth.error) return fail(auth.error,auth.status);
+        const result = await env.DB.prepare(
+          "SELECT p.id,p.channel_id,p.title,p.slug,p.status,p.is_primary,p.created_at,p.updated_at FROM pages p WHERE p.owner_user_id=? OR EXISTS (SELECT 1 FROM channel_managers cm WHERE cm.channel_id=p.channel_id AND cm.user_id=?) ORDER BY p.updated_at DESC"
+        ).bind(auth.user.id,auth.user.id).all();
+        return json({ pages: result.results || [] });
+      }
+      if (request.method === "POST" && path === "/api/pages") {
+        const auth = await authenticated(request, env);
+        if (auth.error) return fail(auth.error,auth.status);
+        const body = await request.json().catch(() => null);
+        if (!body || typeof body.channelId !== "string" || typeof body.title !== "string" || !body.title.trim() || body.title.length > 100) return fail("channelId and a title up to 100 characters are required");
+        const manager = await env.DB.prepare("SELECT role FROM channel_managers WHERE channel_id=? AND user_id=? AND role IN ('owner','editor')").bind(body.channelId,auth.user.id).first();
+        if (!manager) return fail("You do not manage this channel",403);
+        const entitlement = await env.DB.prepare("SELECT premium_lifetime FROM user_entitlements WHERE user_id=?").bind(auth.user.id).first();
+        const limit = entitlement && entitlement.premium_lifetime ? 10 : 1;
+        const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM pages WHERE channel_id=? AND status!='suspended'").bind(body.channelId).first();
+        if (count.count >= limit) return fail("Page limit reached for this channel",403);
+        const pageId = id();
+        const initial = JSON.stringify({ schemaVersion: 1, theme: { mode: "light", accent: "#2563eb" }, widgets: [] });
+        await env.DB.prepare("INSERT INTO pages (id,channel_id,owner_user_id,title,is_primary,draft_json) VALUES (?,?,?,?,?,?)").bind(pageId,body.channelId,auth.user.id,body.title.trim(),count.count === 0 ? 1 : 0,initial).run();
+        return json({ page: { id: pageId, channelId: body.channelId, title: body.title.trim(), status: "draft" } },201);
+      }
+      const draftMatch = path.match(/^\/api\/pages\/([A-Za-z0-9_-]+)\/draft$/);
+      if (request.method === "PUT" && draftMatch) {
+        const auth = await authenticated(request, env);
+        if (auth.error) return fail(auth.error,auth.status);
+        const body = await request.json().catch(() => null);
+        if (!body || !validDocument(body.document)) return fail("Invalid page document");
+        const page = await env.DB.prepare("SELECT id,channel_id FROM pages WHERE id=?").bind(draftMatch[1]).first();
+        if (!page) return fail("Page not found",404);
+        const manager = await env.DB.prepare("SELECT 1 AS ok FROM channel_managers WHERE channel_id=? AND user_id=?").bind(page.channel_id,auth.user.id).first();
+        if (!manager) return fail("You do not manage this page",403);
+        await env.DB.prepare("UPDATE pages SET draft_json=?,updated_at=datetime('now') WHERE id=?").bind(JSON.stringify(body.document),page.id).run();
+        return json({ saved: true, pageId: page.id });
+      }
+      return fail("Not found",404);
+    } catch (error) {
+      console.error("CHANNEL ID API error", error && error.message ? error.message : "unknown");
+      return fail("Internal server error",500);
+    }
+  }
+};
