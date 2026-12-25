@@ -74,23 +74,56 @@ async function telegramApi(env, method, body) {
   if (!response.ok || !data || !data.ok) throw new Error("Telegram API request failed");
   return data.result;
 }
+
+async function handleChannelPost(message, env) {
+  const text = String(message.text || message.caption || "");
+  const match = text.match(/\/channelid_([A-Fa-f0-9-]{36})/);
+  if (!match) return json({ ok: true });
+  const pending = await env.DB.prepare("SELECT token,user_id FROM pending_channel_links WHERE token=? AND expires_at>datetime('now')").bind(match[1]).first();
+  if (!pending) return json({ ok: true });
+  const member = await telegramApi(env,"getChatMember",{chat_id:message.chat.id,user_id:Number(pending.user_id)});
+  if (!member || member.status !== "creator") {
+    await telegramApi(env,"sendMessage",{chat_id:pending.user_id,text:"تعذر التحقق من الملكية. يجب أن تكون مالك القناة وأن يكون البوت مشرفاً فيها."});
+    return json({ ok: true });
+  }
+  const chat = await telegramApi(env,"getChat",{chat_id:message.chat.id});
+  const channelTitle = chat.title || message.chat.title || "Telegram Channel";
+  await env.DB.prepare("INSERT INTO channels (id,telegram_chat_id,title,username,chat_type,linked_by_user_id) VALUES (?,?,?,?,?,?) ON CONFLICT(telegram_chat_id) DO UPDATE SET title=excluded.title,username=excluded.username,updated_at=datetime('now')").bind(id(),String(message.chat.id),channelTitle,chat.username||null,"channel",pending.user_id).run();
+  const channel = await env.DB.prepare("SELECT id FROM channels WHERE telegram_chat_id=?").bind(String(message.chat.id)).first();
+  const existingOwner = await env.DB.prepare("SELECT user_id FROM channel_managers WHERE channel_id=? AND role='owner'").bind(channel.id).first();
+  if (existingOwner && existingOwner.user_id !== pending.user_id) {
+    await telegramApi(env,"sendMessage",{chat_id:pending.user_id,text:"هذه القناة مرتبطة مسبقاً بحساب مالك آخر. لم نغيّر صلاحياتها."});
+    return json({ ok: true });
+  }
+  await env.DB.prepare("INSERT OR IGNORE INTO channel_managers (id,channel_id,user_id,role) VALUES (?,?,?,'owner')").bind(id(),channel.id,pending.user_id).run();
+  await env.DB.prepare("DELETE FROM pending_channel_links WHERE token=?").bind(match[1]).run();
+  await telegramApi(env,"sendMessage",{chat_id:pending.user_id,text:"تم التحقق من ملكية القناة وربطها بنجاح: " + channelTitle + ". افتح CHANNEL ID لإنشاء صفحتك."});
+  return json({ ok: true });
+}
 async function handleBotUpdate(request, env) {
   if (!env.BOT_TOKEN || !env.WEBHOOK_SECRET) return fail("Bot webhook is not configured",503);
   const supplied = request.headers.get("x-telegram-bot-api-secret-token") || "";
   if (!equal(supplied, env.WEBHOOK_SECRET)) return fail("Unauthorized",401);
   const update = await request.json().catch(() => null);
+  if (update && update.channel_post) return await handleChannelPost(update.channel_post,env);
   const message = update && update.message;
   if (!message || !message.from || !message.from.id || !message.chat || !message.chat.id) return json({ ok: true });
   const user = message.from, uid = String(user.id);
-  await env.DB.prepare("INSERT INTO users (id,telegram_id,username,first_name,last_name,language_code,is_premium,last_seen_at) VALUES (?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,last_seen_at=datetime('now'),updated_at=datetime('now')").bind(uid,uid,user.username || null,user.first_name || null,user.last_name || null,user.language_code || null,user.is_premium ? 1 : 0).run();
+  await env.DB.prepare("INSERT INTO users (id,telegram_id,username,first_name,last_name,language_code,is_premium,last_seen_at) VALUES (?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,last_seen_at=datetime('now'),updated_at=datetime('now')").bind(uid,uid,user.username||null,user.first_name||null,user.last_name||null,user.language_code||null,user.is_premium?1:0).run();
   const text = String(message.text || "").trim();
   if (text.startsWith("/start")) {
-    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"أهلاً بك في CHANNEL ID. أرسل الصور أو الأغاني أو الفيديوهات هنا حتى تُضاف إلى مكتبتك الإعلامية."});
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"أهلاً بك في CHANNEL ID.\n\n/link — ربط قناتك بعد إضافة البوت مشرفاً.\n/library — عدد ملفات مكتبتك.\n\nأرسل الصور أو الأغاني أو الفيديوهات هنا لإضافتها إلى مكتبتك الإعلامية."});
+    return json({ ok: true });
+  }
+  if (text.startsWith("/link")) {
+    const token = id();
+    await env.DB.prepare("INSERT INTO pending_channel_links (token,user_id,expires_at) VALUES (?,?,datetime('now','+15 minutes'))").bind(token,uid).run();
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"لربط قناتك بأمان:\n1) أضف بوت CHANNEL ID مشرفاً في قناتك.\n2) انشر هذا الرمز في القناة خلال 15 دقيقة:\n\n/channelid_" + token + "\n\nسأتحقق أن حسابك هو مالك القناة قبل الربط."});
     return json({ ok: true });
   }
   if (text.startsWith("/library")) {
     const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM telegram_media WHERE owner_user_id=?").bind(uid).first();
-    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"مكتبتك تحتوي على " + count.count + " ملف. افتح التطبيق لإدارة صفحاتك واختيار الوسائط."});
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"مكتبتك تحتوي على " + count.count + " ملف. افتح التطبيق لإدارة صفحاتك."});
     return json({ ok: true });
   }
   let file=null, mediaType=null, fileName=null, mimeType=null, duration=null, title=null;
