@@ -21,7 +21,7 @@ function renderPublic(page) {
     if (w.type === "CustomText" || w.type === "Biography" || w.type === "AboutMe") return '<div class="widget"><p>' + esc(p.text || p.content || p.description || "") + '</p></div>';
     if (w.type === "ProfileCard") return '<div class="widget"><h2>' + esc(p.name || page.title) + '</h2><p>' + esc(p.bio || "") + '</p></div>';
     if (w.type === "Image" && p.mediaId) return '<div class="widget"><img loading="lazy" src="/media/' + esc(p.mediaId) + '" alt="' + esc(p.alt || "") + '"></div>';
-    if (w.type === "MusicPlayer" && p.mediaId) return '<div class="widget"><audio controls preload="none" src="/media/' + esc(p.mediaId) + '></audio><p>' + esc(p.title || "Audio") + '</p></div>';
+    if (w.type === "MusicPlayer" && p.mediaId) return '<div class="widget"><audio controls preload="none" src="/media/' + esc(p.mediaId) + '"></audio><p>' + esc(p.title || "Audio") + '</p></div>';
     if (w.type === "Image" && /^https:\/\//i.test(p.url || "")) return '<div class="widget"><img loading="lazy" src="' + esc(p.url) + '" alt="' + esc(p.alt || "") + '"></div>';
     if (w.type === "Divider") return '<hr>';
     if (w.type === "InformationCard" || w.type === "Cards") return '<div class="widget"><h3>' + esc(p.title || "") + '</h3><p>' + esc(p.text || p.description || "") + '</p></div>';
