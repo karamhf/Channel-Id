@@ -1,3 +1,19 @@
-# Telegram Bot
+# CHANNEL ID Telegram bot
 
-Bot responsibilities: onboarding, channel linking, membership checks for creators, admin permission verification, publication approval, channel posting, Telegram Stars invoices, successful payment processing, refunds and /paysupport. All payment and publication handlers must be idempotent. Keep the bot token in a Worker secret, never in source control.
+Webhook endpoint:
+https://channel-id-api.karamcamn.workers.dev/api/telegram/webhook
+
+Configure Worker secrets securely; never commit or paste them into source files:
+- BOT_TOKEN: BotFather token. Used for Mini App initData verification and Telegram media retrieval.
+- WEBHOOK_SECRET: random secret sent as Telegram's webhook secret_token.
+
+Register the webhook with Telegram's setWebhook method, setting url to the endpoint above and secret_token to the same WEBHOOK_SECRET value.
+
+Current bot behavior:
+- /start: explains how to add media.
+- /library: reports the user's media count.
+- Incoming photos, audio, video, voice, animations and documents up to 20 MB are indexed in D1 by telegram file_id.
+
+The file bytes remain on Telegram; D1 stores metadata and Telegram identifiers. Public media delivery is proxied through the Worker and allowed only when the media ID appears in a published page document.
+
+Still to implement: secure channel linking, explicit approval/publishing, Stars billing, editor-side media picker and richer bot commands.
