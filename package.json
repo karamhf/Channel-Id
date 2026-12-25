@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "check": "node --check src/index.js"
+    "check": "node --check src/index.js",
+    "migrate:remote": "wrangler d1 migrations apply channel-id --remote",
+    "deploy": "npm run migrate:remote && wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "^4.54.0"
