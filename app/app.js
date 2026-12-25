@@ -100,7 +100,7 @@ root.addEventListener("click",async e=>{
       await openEditor(result.page.id);
     }
     if(action==="add"){
-      const type=prompt("Block type:\n"+freeTypes.map((t,i)=>(i+1)+". "+labels[t]).join("\n"));
+      const type=prompt("Choose a block by number or type name:\n"+allTypes.map((t,i)=>(i+1)+". "+labels[t]).join("\n"));
       if(!type)return;
       const chosen=allTypes.find(t=>t.toLowerCase()===type.toLowerCase())||allTypes[Number(type)-1];
       if(!chosen)throw new Error("Unknown block type.");
