@@ -60,6 +60,14 @@ async function authenticated(request, env) {
   const user = await verifyTelegram(request.headers.get("x-telegram-init-data"), env.BOT_TOKEN);
   if (!user) return { error: "Invalid or expired Telegram session", status: 401 };
   const telegramId = String(user.id);
+  if (env.REQUIRED_CHANNEL) {
+    let member;
+    try { member = await telegramApi(env,"getChatMember",{chat_id:env.REQUIRED_CHANNEL,user_id:Number(telegramId)}); }
+    catch { return { error: "تعذر التحقق من اشتراكك بالقناة. حاول لاحقاً.", status: 503 }; }
+    if (!member || !["creator","administrator","member"].includes(member.status)) {
+      return { error: "اشترك بقناة @rnd0msh1t أولاً ثم أعد فتح التطبيق.", status: 403, required_channel: "https://t.me/rnd0msh1t" };
+    }
+  }
   await env.DB.prepare(
     "INSERT INTO users (id,telegram_id,username,first_name,last_name,language_code,is_premium,last_seen_at) VALUES (?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,language_code=excluded.language_code,is_premium=excluded.is_premium,last_seen_at=datetime('now'),updated_at=datetime('now')"
   ).bind(telegramId,telegramId,user.username || null,user.first_name || null,user.last_name || null,user.language_code || null,user.is_premium ? 1 : 0).run();
@@ -75,7 +83,50 @@ async function telegramApi(env, method, body) {
   return data.result;
 }
 
+async function isRequiredChannelMember(env, telegramId) {
+  if (!env.REQUIRED_CHANNEL) return true;
+  try {
+    const member=await telegramApi(env,"getChatMember",{chat_id:env.REQUIRED_CHANNEL,user_id:Number(telegramId)});
+    return !!member && ["creator","administrator","member"].includes(member.status);
+  } catch { return false; }
+}
+async function sendJoinPrompt(env, chatId) {
+  await telegramApi(env,"sendMessage",{chat_id:chatId,text:"حتى تستخدم CHANNEL ID، اشترك أولاً بقناتنا الرسمية. بعد الاشتراك اضغط «تحققت من الاشتراك».",reply_markup:{inline_keyboard:[[{text:"الاشتراك بالقناة",url:"https://t.me/rnd0msh1t"}],[{text:"تحققت من الاشتراك",callback_data:"member:check"}]]}});
+}
+async function sendAdminStats(env, chatId) {
+  const q=async sql=>(await env.DB.prepare(sql).first())?.count||0;
+  const [users,active,channels,pages,published,drafts,posts,pending,media,premium,joins]=await Promise.all([
+    q("SELECT COUNT(*) AS count FROM users"),
+    q("SELECT COUNT(*) AS count FROM users WHERE last_seen_at >= datetime('now','-7 days')"),
+    q("SELECT COUNT(*) AS count FROM channels WHERE status='active'"),
+    q("SELECT COUNT(*) AS count FROM pages"),
+    q("SELECT COUNT(*) AS count FROM pages WHERE status='published'"),
+    q("SELECT COUNT(*) AS count FROM pages WHERE status='draft'"),
+    q("SELECT COUNT(*) AS count FROM publications WHERE status='published'"),
+    q("SELECT COUNT(*) AS count FROM publications WHERE status='pending'"),
+    q("SELECT COUNT(*) AS count FROM telegram_media"),
+    q("SELECT COUNT(*) AS count FROM user_entitlements WHERE premium_lifetime=1"),
+    q("SELECT COUNT(*) AS count FROM membership_checks WHERE is_member=1")
+  ]);
+  await telegramApi(env,"sendMessage",{chat_id:chatId,text:"📊 إحصائيات CHANNEL ID\\n\\n👥 المستخدمون: "+users+"\\n🟢 النشطون آخر 7 أيام: "+active+"\\n📢 القنوات المرتبطة: "+channels+"\\n📄 مجموع الصفحات: "+pages+"\\n✅ الصفحات المنشورة: "+published+"\\n📝 المسودات: "+drafts+"\\n🚀 المنشورات المنشورة: "+posts+"\\n⏳ طلبات النشر المعلقة: "+pending+"\\n🗂 ملفات الوسائط: "+media+"\\n⭐ Premium Lifetime: "+premium+"\\n🔔 عمليات تحقق الاشتراك: "+joins,reply_markup:{inline_keyboard:[[{text:"تحديث الإحصائيات",callback_data:"admin:stats"}],[{text:"فتح التطبيق",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
+}
 async function handleBotCallback(callback, env) {
+  if(callback.data==="member:check") {
+    const ok=await isRequiredChannelMember(env,callback.from.id);
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:ok?"تم التحقق من اشتراكك!":"ما زال الاشتراك غير ظاهر. اشترك بالقناة ثم جرّب مجدداً.",show_alert:!ok});
+    if(ok) await telegramApi(env,"sendMessage",{chat_id:callback.message.chat.id,text:"أهلاً بعودتك! صار بإمكانك استخدام CHANNEL ID.",reply_markup:{inline_keyboard:[[{text:"فتح CHANNEL ID",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
+    return json({ok:true});
+  }
+  if(callback.data==="admin:stats") {
+    if(String(callback.from.id)!==String(env.ADMIN_ID)) {
+      await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"هذا القسم مخصص للإدارة فقط.",show_alert:true});
+      return json({ok:true});
+    }
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id});
+    await sendAdminStats(env,callback.message.chat.id);
+    return json({ok:true});
+  }
+
   if(callback.data==="menu:link") {
     await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id});
     await telegramApi(env,"sendMessage",{chat_id:callback.message.chat.id,text:"اختار القناة التي تديرها. تيليغرام راح يعرض طلب إضافة البوت بصلاحية النشر.",reply_markup:{keyboard:[[{text:"اختيار قناتي",request_chat:{request_id:Math.floor(Date.now()%2000000000)+1,chat_is_channel:true,user_administrator_rights:{can_manage_chat:true},bot_administrator_rights:{can_manage_chat:true,can_post_messages:true},bot_is_member:false}}]],resize_keyboard:true,one_time_keyboard:true}});
@@ -139,6 +190,18 @@ async function handleBotUpdate(request, env) {
   const user = message.from, uid = String(user.id);
   await env.DB.prepare("INSERT INTO users (id,telegram_id,username,first_name,last_name,language_code,is_premium,last_seen_at) VALUES (?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,last_seen_at=datetime('now'),updated_at=datetime('now')").bind(uid,uid,user.username||null,user.first_name||null,user.last_name||null,user.language_code||null,user.is_premium?1:0).run();
   const text = String(message.text || "").trim();
+  if(text.startsWith("/admin")) {
+    if(String(uid)!==String(env.ADMIN_ID)) {
+      await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"هذا الأمر مخصص لإدارة CHANNEL ID فقط."});
+      return json({ok:true});
+    }
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"لوحة إدارة CHANNEL ID",reply_markup:{inline_keyboard:[[{text:"📊 الإحصائيات",callback_data:"admin:stats"}],[{text:"فتح التطبيق",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
+    return json({ok:true});
+  }
+  if(!await isRequiredChannelMember(env,uid)) {
+    await sendJoinPrompt(env,message.chat.id);
+    return json({ok:true});
+  }
   if (message.chat_shared) {
     const chatId=String(message.chat_shared.chat_id);
     const member=await telegramApi(env,"getChatMember",{chat_id:chatId,user_id:Number(uid)});
