@@ -240,6 +240,24 @@ export default {
         const result = await env.DB.prepare("SELECT id,media_type,file_name,mime_type,size_bytes,duration_seconds,title,caption,created_at FROM telegram_media WHERE owner_user_id=? ORDER BY created_at DESC LIMIT 200").bind(auth.user.id).all();
         return json({ media: result.results || [] });
       }
+      if (request.method === "GET" && path === "/api/channels") {
+        const auth = await authenticated(request,env);
+        if (auth.error) return fail(auth.error,auth.status);
+        const result = await env.DB.prepare("SELECT c.id,c.title,c.username,cm.role FROM channels c JOIN channel_managers cm ON cm.channel_id=c.id WHERE cm.user_id=? AND c.status='active' ORDER BY c.title").bind(auth.user.id).all();
+        return json({channels:result.results||[]});
+      }
+      const pageDetailMatch = path.match(/^\/api\/pages\/([A-Za-z0-9_-]+)$/);
+      if (request.method === "GET" && pageDetailMatch) {
+        const auth = await authenticated(request,env);
+        if (auth.error) return fail(auth.error,auth.status);
+        const page = await env.DB.prepare("SELECT id,channel_id,owner_user_id,title,slug,status,draft_json,updated_at FROM pages WHERE id=?").bind(pageDetailMatch[1]).first();
+        if (!page) return fail("Page not found",404);
+        const manager = await env.DB.prepare("SELECT 1 AS ok FROM channel_managers WHERE channel_id=? AND user_id=?").bind(page.channel_id,auth.user.id).first();
+        if (!manager) return fail("You do not manage this page",403);
+        let document;
+        try { document=JSON.parse(page.draft_json); } catch { return fail("Draft is unavailable",500); }
+        return json({page:{...page,draft_json:undefined,document}});
+      }
       if (request.method === "GET" && path === "/api/pages") {
         const auth = await authenticated(request, env);
         if (auth.error) return fail(auth.error,auth.status);
