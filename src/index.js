@@ -65,12 +65,75 @@ async function authenticated(request, env) {
   ).bind(telegramId,telegramId,user.username || null,user.first_name || null,user.last_name || null,user.language_code || null,user.is_premium ? 1 : 0).run();
   return { user: { id: telegramId, telegram_id: telegramId, username: user.username || null, first_name: user.first_name || null } };
 }
+
+async function telegramApi(env, method, body) {
+  const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || !data.ok) throw new Error("Telegram API request failed");
+  return data.result;
+}
+async function handleBotUpdate(request, env) {
+  if (!env.BOT_TOKEN || !env.WEBHOOK_SECRET) return fail("Bot webhook is not configured",503);
+  const supplied = request.headers.get("x-telegram-bot-api-secret-token") || "";
+  if (!equal(supplied, env.WEBHOOK_SECRET)) return fail("Unauthorized",401);
+  const update = await request.json().catch(() => null);
+  const message = update && update.message;
+  if (!message || !message.from || !message.from.id || !message.chat || !message.chat.id) return json({ ok: true });
+  const user = message.from, uid = String(user.id);
+  await env.DB.prepare("INSERT INTO users (id,telegram_id,username,first_name,last_name,language_code,is_premium,last_seen_at) VALUES (?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,last_seen_at=datetime('now'),updated_at=datetime('now')").bind(uid,uid,user.username || null,user.first_name || null,user.last_name || null,user.language_code || null,user.is_premium ? 1 : 0).run();
+  const text = String(message.text || "").trim();
+  if (text.startsWith("/start")) {
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"أهلاً بك في CHANNEL ID. أرسل الصور أو الأغاني أو الفيديوهات هنا حتى تُضاف إلى مكتبتك الإعلامية."});
+    return json({ ok: true });
+  }
+  if (text.startsWith("/library")) {
+    const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM telegram_media WHERE owner_user_id=?").bind(uid).first();
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"مكتبتك تحتوي على " + count.count + " ملف. افتح التطبيق لإدارة صفحاتك واختيار الوسائط."});
+    return json({ ok: true });
+  }
+  let file=null, mediaType=null, fileName=null, mimeType=null, duration=null, title=null;
+  if (Array.isArray(message.photo) && message.photo.length) { file=message.photo[message.photo.length-1]; mediaType="photo"; mimeType="image/jpeg"; }
+  else if (message.audio) { file=message.audio; mediaType="audio"; fileName=file.file_name||null; mimeType=file.mime_type||"audio/mpeg"; duration=file.duration||null; title=file.title||null; }
+  else if (message.video) { file=message.video; mediaType="video"; fileName=file.file_name||null; mimeType=file.mime_type||"video/mp4"; duration=file.duration||null; }
+  else if (message.voice) { file=message.voice; mediaType="voice"; mimeType=file.mime_type||"audio/ogg"; duration=file.duration||null; }
+  else if (message.animation) { file=message.animation; mediaType="animation"; fileName=file.file_name||null; mimeType=file.mime_type||"video/mp4"; duration=file.duration||null; }
+  else if (message.document) { file=message.document; mediaType="document"; fileName=file.file_name||null; mimeType=file.mime_type||"application/octet-stream"; }
+  if (!file) return json({ ok: true });
+  if (Number(file.file_size||0)>20*1024*1024) {
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"حجم الملف أكبر من الحد الحالي (20MB). جرّب ملفاً أصغر."});
+    return json({ ok: true });
+  }
+  await env.DB.prepare("INSERT OR IGNORE INTO telegram_media (id,owner_user_id,telegram_file_id,telegram_file_unique_id,media_type,file_name,mime_type,size_bytes,duration_seconds,title,caption) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id(),uid,file.file_id,file.file_unique_id,mediaType,fileName,mimeType,Number(file.file_size||0),duration,title,message.caption||null).run();
+  await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"تمت إضافة الملف إلى مكتبتك الإعلامية. افتح CHANNEL ID حتى تستخدمه في صفحاتك."});
+  return json({ ok: true });
+}
+async function streamTelegramMedia(env, mediaId) {
+  if (!env.BOT_TOKEN) return fail("Media delivery is not configured",503);
+  const media=await env.DB.prepare("SELECT * FROM telegram_media WHERE id=?").bind(mediaId).first();
+  if (!media) return fail("Media not found",404);
+  const published=await env.DB.prepare("SELECT 1 AS ok FROM page_versions v JOIN pages p ON p.id=v.page_id WHERE p.status='published' AND p.published_version_id=v.id AND instr(v.document_json,?)>0 LIMIT 1").bind(mediaId).first();
+  if (!published) return fail("Media is not publicly attached to a published page",404);
+  const file=await telegramApi(env,"getFile",{file_id:media.telegram_file_id});
+  if (!file || !file.file_path) return fail("Media file is unavailable",404);
+  const upstream=await fetch("https://api.telegram.org/file/bot"+env.BOT_TOKEN+"/"+file.file_path);
+  if (!upstream.ok || !upstream.body) return fail("Media download failed",502);
+  return new Response(upstream.body,{status:200,headers:{
+    "content-type":media.mime_type||"application/octet-stream","cache-control":"public, max-age=3600",
+    "access-control-allow-origin":"*","x-content-type-options":"nosniff","content-disposition":"inline"
+  }});
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     try {
+      if (request.method === "POST" && path === "/api/telegram/webhook") return await handleBotUpdate(request,env);
+      const mediaMatch = path.match(/^\/media\/([A-Fa-f0-9-]{36})$/);
+      if (request.method === "GET" && mediaMatch) return await streamTelegramMedia(env,mediaMatch[1]);
       if (request.method === "GET" && (path === "/" || path === "/health")) {
         const row = await env.DB.prepare("SELECT COUNT(*) AS count FROM users").first();
         return json({ service: "CHANNEL ID API", status: "ok", database: "connected", users: row.count, timestamp: new Date().toISOString() });
@@ -94,6 +157,12 @@ export default {
         const auth = await authenticated(request, env);
         if (auth.error) return fail(auth.error,auth.status);
         return json({ authenticated: true, user: auth.user });
+      }
+      if (request.method === "GET" && path === "/api/media") {
+        const auth = await authenticated(request,env);
+        if (auth.error) return fail(auth.error,auth.status);
+        const result = await env.DB.prepare("SELECT id,media_type,file_name,mime_type,size_bytes,duration_seconds,title,caption,created_at FROM telegram_media WHERE owner_user_id=? ORDER BY created_at DESC LIMIT 200").bind(auth.user.id).all();
+        return json({ media: result.results || [] });
       }
       if (request.method === "GET" && path === "/api/pages") {
         const auth = await authenticated(request, env);
