@@ -91,15 +91,15 @@ async function isRequiredChannelMember(env, telegramId) {
   } catch { return false; }
 }
 async function sendMainMenu(env, chatId, firstName="") {
-  const greeting=firstName ? "هلا "+firstName+"!\\n\\n" : "";
-  await telegramApi(env,"sendMessage",{chat_id:chatId,text:greeting+"مرحباً بيك في CHANNEL ID\\nمساحة خاصة لقناتك، تصممها بهويتك وتتحكم بكل تفاصيلها.\\n\\nشنو تحب تسوي؟",reply_markup:{inline_keyboard:[
+  const greeting=firstName ? "هلا "+firstName+"!\n\n" : "";
+  await telegramApi(env,"sendMessage",{chat_id:chatId,text:greeting+"مرحباً بيك في CHANNEL ID\nمساحة خاصة لقناتك، تصممها بهويتك وتتحكم بكل تفاصيلها.\n\nشنو تحب تسوي؟",reply_markup:{inline_keyboard:[
     [{text:"✦ فتح مساحة العمل",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}],
     [{text:"＋ ربط قناة",callback_data:"menu:link"},{text:"▦ مكتبتي",callback_data:"menu:library"}],
     [{text:"❔ طريقة الاستخدام",callback_data:"menu:how"},{text:"⌂ القائمة الرئيسية",callback_data:"menu:home"}]
   ]}});
 }
 async function sendHelp(env, chatId) {
-  await telegramApi(env,"sendMessage",{chat_id:chatId,text:"دليل CHANNEL ID\\n\\n1) اربط قناتك من «ربط قناة».\\n2) افتح مساحة العمل وأنشئ صفحة.\\n3) أضف العناصر وعدّل الألوان والمحتوى.\\n4) احفظ المسودة واطلب النشر.\\n5) وافق على طلب النشر من محادثة البوت حتى يظهر الرابط بقناتك.\\n\\nالأوامر المتاحة:\\n/start — القائمة الرئيسية\\n/link — ربط قناة\\n/library — مكتبة الوسائط\\n/help — المساعدة",reply_markup:{inline_keyboard:[[{text:"فتح مساحة العمل",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}],[{text:"رجوع للقائمة",callback_data:"menu:home"}]]}});
+  await telegramApi(env,"sendMessage",{chat_id:chatId,text:"دليل CHANNEL ID\n\n1) اربط قناتك من «ربط قناة».\n2) افتح مساحة العمل وأنشئ صفحة.\n3) أضف العناصر وعدّل الألوان والمحتوى.\n4) احفظ المسودة واطلب النشر.\n5) وافق على طلب النشر من محادثة البوت حتى يظهر الرابط بقناتك.\n\nالأوامر المتاحة:\n/start — القائمة الرئيسية\n/link — ربط قناة\n/library — مكتبة الوسائط\n/help — المساعدة",reply_markup:{inline_keyboard:[[{text:"فتح مساحة العمل",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}],[{text:"رجوع للقائمة",callback_data:"menu:home"}]]}});
 }
 async function configureBot(env, chatId) {
   await telegramApi(env,"setMyName",{name:"CHANNEL ID"});
@@ -141,7 +141,13 @@ async function handleBotCallback(callback, env) {
     if(ok) await telegramApi(env,"sendMessage",{chat_id:callback.message.chat.id,text:"أهلاً بعودتك! صار بإمكانك استخدام CHANNEL ID.",reply_markup:{inline_keyboard:[[{text:"فتح CHANNEL ID",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
     return json({ok:true});
   }
-  if(callback.data==="admin:setup") {\n    if(String(callback.from.id)!==String(env.ADMIN_ID)){await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"للمدير فقط",show_alert:true});return json({ok:true});}\n    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"جاري تحديث الإعدادات"});\n    await configureBot(env,callback.message.chat.id); return json({ok:true});\n  }\n  if(callback.data==="admin:stats") {
+  if(callback.data==="admin:setup") {
+    if(String(callback.from.id)!==String(env.ADMIN_ID)){await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"للمدير فقط",show_alert:true});return json({ok:true});}
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"جاري تحديث الإعدادات"});
+    await configureBot(env,callback.message.chat.id);
+    return json({ok:true});
+  }
+  if(callback.data==="admin:stats") {
     if(String(callback.from.id)!==String(env.ADMIN_ID)) {
       await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"هذا القسم مخصص للإدارة فقط.",show_alert:true});
       return json({ok:true});
@@ -151,7 +157,17 @@ async function handleBotCallback(callback, env) {
     return json({ok:true});
   }
 
-  if(callback.data==="menu:home") { await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id}); await sendMainMenu(env,callback.message.chat.id,callback.from.first_name||""); return json({ok:true}); }\n  if(callback.data==="menu:how") { await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id}); await sendHelp(env,callback.message.chat.id); return json({ok:true}); }\n  if(callback.data==="menu:link") {
+  if(callback.data==="menu:home") {
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id});
+    await sendMainMenu(env,callback.message.chat.id,callback.from.first_name||"");
+    return json({ok:true});
+  }
+  if(callback.data==="menu:how") {
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id});
+    await sendHelp(env,callback.message.chat.id);
+    return json({ok:true});
+  }
+  if(callback.data==="menu:link") {
     await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id});
     await telegramApi(env,"sendMessage",{chat_id:callback.message.chat.id,text:"اختار القناة التي تديرها. تيليغرام راح يعرض طلب إضافة البوت بصلاحية النشر.",reply_markup:{keyboard:[[{text:"اختيار قناتي",request_chat:{request_id:Math.floor(Date.now()%2000000000)+1,chat_is_channel:true,user_administrator_rights:{can_manage_chat:true},bot_administrator_rights:{can_manage_chat:true,can_post_messages:true},bot_is_member:false}}]],resize_keyboard:true,one_time_keyboard:true}});
     return json({ok:true});
