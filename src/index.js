@@ -95,7 +95,7 @@ async function sendJoinPrompt(env, chatId) {
 }
 async function sendAdminStats(env, chatId) {
   const q=async sql=>(await env.DB.prepare(sql).first())?.count||0;
-  const [users,active,channels,pages,published,drafts,posts,pending,media,premium,joins]=await Promise.all([
+  const [users,active,channels,pages,published,drafts,posts,pending,media,premium]=await Promise.all([
     q("SELECT COUNT(*) AS count FROM users"),
     q("SELECT COUNT(*) AS count FROM users WHERE last_seen_at >= datetime('now','-7 days')"),
     q("SELECT COUNT(*) AS count FROM channels WHERE status='active'"),
@@ -105,10 +105,9 @@ async function sendAdminStats(env, chatId) {
     q("SELECT COUNT(*) AS count FROM publications WHERE status='published'"),
     q("SELECT COUNT(*) AS count FROM publications WHERE status='pending'"),
     q("SELECT COUNT(*) AS count FROM telegram_media"),
-    q("SELECT COUNT(*) AS count FROM user_entitlements WHERE premium_lifetime=1"),
-    q("SELECT COUNT(*) AS count FROM membership_checks WHERE is_member=1")
+    q("SELECT COUNT(*) AS count FROM user_entitlements WHERE premium_lifetime=1")
   ]);
-  await telegramApi(env,"sendMessage",{chat_id:chatId,text:"📊 إحصائيات CHANNEL ID\\n\\n👥 المستخدمون: "+users+"\\n🟢 النشطون آخر 7 أيام: "+active+"\\n📢 القنوات المرتبطة: "+channels+"\\n📄 مجموع الصفحات: "+pages+"\\n✅ الصفحات المنشورة: "+published+"\\n📝 المسودات: "+drafts+"\\n🚀 المنشورات المنشورة: "+posts+"\\n⏳ طلبات النشر المعلقة: "+pending+"\\n🗂 ملفات الوسائط: "+media+"\\n⭐ Premium Lifetime: "+premium+"\\n🔔 عمليات تحقق الاشتراك: "+joins,reply_markup:{inline_keyboard:[[{text:"تحديث الإحصائيات",callback_data:"admin:stats"}],[{text:"فتح التطبيق",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
+  await telegramApi(env,"sendMessage",{chat_id:chatId,text:"📊 إحصائيات CHANNEL ID\\n\\n👥 المستخدمون: "+users+"\\n🟢 النشطون آخر 7 أيام: "+active+"\\n📢 القنوات المرتبطة: "+channels+"\\n📄 مجموع الصفحات: "+pages+"\\n✅ الصفحات المنشورة: "+published+"\\n📝 المسودات: "+drafts+"\\n🚀 المنشورات المنشورة: "+posts+"\\n⏳ طلبات النشر المعلقة: "+pending+"\\n🗂 ملفات الوسائط: "+media+"\\n⭐ Premium Lifetime: "+premium,reply_markup:{inline_keyboard:[[{text:"تحديث الإحصائيات",callback_data:"admin:stats"}],[{text:"فتح التطبيق",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
 }
 async function handleBotCallback(callback, env) {
   if(callback.data==="member:check") {
