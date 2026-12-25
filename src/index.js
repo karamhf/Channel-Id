@@ -110,13 +110,17 @@ export default {
         if (!body || typeof body.channelId !== "string" || typeof body.title !== "string" || !body.title.trim() || body.title.length > 100) return fail("channelId and a title up to 100 characters are required");
         const manager = await env.DB.prepare("SELECT role FROM channel_managers WHERE channel_id=? AND user_id=? AND role IN ('owner','editor')").bind(body.channelId,auth.user.id).first();
         if (!manager) return fail("You do not manage this channel",403);
-        const entitlement = await env.DB.prepare("SELECT premium_lifetime FROM user_entitlements WHERE user_id=?").bind(auth.user.id).first();
-        const limit = entitlement && entitlement.premium_lifetime ? 10 : 1;
+        const owner = await env.DB.prepare("SELECT user_id FROM channel_managers WHERE channel_id=? AND role='owner'").bind(body.channelId).first();
+        if (!owner) return fail("Channel owner is not configured",409);
+        const entitlement = await env.DB.prepare("SELECT premium_lifetime FROM user_entitlements WHERE user_id=?").bind(owner.user_id).first();
+        const settingsResult = await env.DB.prepare("SELECT key,value_json FROM platform_settings WHERE key IN ('free_pages_per_channel','premium_pages_per_channel')").all();
+        const settings = Object.fromEntries((settingsResult.results || []).map(x => [x.key, Number(JSON.parse(x.value_json))]));
+        const limit = entitlement && entitlement.premium_lifetime ? (settings.premium_pages_per_channel || 10) : (settings.free_pages_per_channel || 1);
         const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM pages WHERE channel_id=? AND status!='suspended'").bind(body.channelId).first();
         if (count.count >= limit) return fail("Page limit reached for this channel",403);
         const pageId = id();
         const initial = JSON.stringify({ schemaVersion: 1, theme: { mode: "light", accent: "#2563eb" }, widgets: [] });
-        await env.DB.prepare("INSERT INTO pages (id,channel_id,owner_user_id,title,is_primary,draft_json) VALUES (?,?,?,?,?,?)").bind(pageId,body.channelId,auth.user.id,body.title.trim(),count.count === 0 ? 1 : 0,initial).run();
+        await env.DB.prepare("INSERT INTO pages (id,channel_id,owner_user_id,title,is_primary,draft_json) VALUES (?,?,?,?,?,?)").bind(pageId,body.channelId,owner.user_id,body.title.trim(),count.count === 0 ? 1 : 0,initial).run();
         return json({ page: { id: pageId, channelId: body.channelId, title: body.title.trim(), status: "draft" } },201);
       }
       const draftMatch = path.match(/^\/api\/pages\/([A-Za-z0-9_-]+)\/draft$/);
@@ -125,10 +129,18 @@ export default {
         if (auth.error) return fail(auth.error,auth.status);
         const body = await request.json().catch(() => null);
         if (!body || !validDocument(body.document)) return fail("Invalid page document");
-        const page = await env.DB.prepare("SELECT id,channel_id FROM pages WHERE id=?").bind(draftMatch[1]).first();
+        const page = await env.DB.prepare("SELECT id,channel_id,owner_user_id FROM pages WHERE id=?").bind(draftMatch[1]).first();
         if (!page) return fail("Page not found",404);
         const manager = await env.DB.prepare("SELECT 1 AS ok FROM channel_managers WHERE channel_id=? AND user_id=?").bind(page.channel_id,auth.user.id).first();
         if (!manager) return fail("You do not manage this page",403);
+        const entitlement = await env.DB.prepare("SELECT premium_lifetime FROM user_entitlements WHERE user_id=?").bind(page.owner_user_id).first();
+        const settingsResult = await env.DB.prepare("SELECT key,value_json FROM platform_settings WHERE key IN ('free_widgets_limit','premium_widgets_limit')").all();
+        const settings = Object.fromEntries((settingsResult.results || []).map(x => [x.key, Number(JSON.parse(x.value_json))]));
+        const premium = Boolean(entitlement && entitlement.premium_lifetime);
+        const widgetLimit = premium ? (settings.premium_widgets_limit || 100) : (settings.free_widgets_limit || 12);
+        if (body.document.widgets.length > widgetLimit) return fail("Widget limit reached for this plan",403);
+        const premiumTypes = new Set(["Gallery","VideoGallery","MusicPlayer","Statistics","Containers","BackgroundSections"]);
+        if (!premium && body.document.widgets.some(w => premiumTypes.has(w.type))) return fail("This widget requires Premium",403);
         await env.DB.prepare("UPDATE pages SET draft_json=?,updated_at=datetime('now') WHERE id=?").bind(JSON.stringify(body.document),page.id).run();
         return json({ saved: true, pageId: page.id });
       }
