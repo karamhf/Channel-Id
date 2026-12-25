@@ -1,21 +1,26 @@
 # Implementation status
 
-## Deployed
-- Cloudflare Worker: channel-id-api.
-- D1 binding DB connected to the existing channel-id database.
-- Static Mini App assets served at /app.
-- Public template catalogue and published-page lookup.
-- Initial Telegram initData verification code and authenticated page draft endpoints.
-- D1 schema and initial migration.
-- GitHub source of truth on main.
+## Deployed foundation
+- Cloudflare Worker channel-id-api, static Mini App assets and D1 binding.
+- Telegram Mini App initData validation (requires BOT_TOKEN secret).
+- Public templates and published-page lookup.
+- Page draft API and plan-limit foundation.
+- Existing D1 database channel-id; do not replace it.
+
+## Added in source
+- Telegram media library migration for photos, audio, video, voice, animation and documents.
+- Bot webhook handler with Telegram secret-token validation, user registration, /start and /library responses.
+- Media catalogue API for authenticated Mini App sessions.
+- Media proxy endpoint: media is served only when its ID is referenced by a published page version.
+- Public renderer support for Telegram-hosted Image and MusicPlayer widgets.
+- Incoming file size guard currently set to 20 MB. R2 is not used.
 
 ## Still required
-1. Configure BOT_TOKEN as a Worker secret before authenticated Mini App requests can work.
-2. Implement bot webhook, creator membership checks and secure channel ownership verification.
-3. Complete channel linking and manager administration.
-4. Build the full drag-and-drop editor and responsive page renderer.
-5. Implement publication preview + explicit approval + bot posting.
-6. Implement Telegram Stars invoices, successful-payment idempotency and refunds.
-7. Add rate limiting, automated tests, migration runner and monitoring.
+1. Apply migration 0002_telegram_media.sql and deploy the latest Worker source.
+2. Set Worker secrets BOT_TOKEN and WEBHOOK_SECRET, then register the Telegram webhook.
+3. Finish channel linking and ownership verification.
+4. Complete the drag-and-drop editor and media-picker controls.
+5. Complete preview, explicit publication approval and channel posting.
+6. Implement Telegram Stars invoices/refunds, admin tooling, automated tests and rate limiting.
 
-No paid Cloudflare service or R2 was enabled. Free-tier quotas and provider policies can change.
+No paid Cloudflare services or R2 were enabled. Telegram API constraints and provider quotas apply.
