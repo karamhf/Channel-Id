@@ -141,6 +141,11 @@ async function handleBotCallback(callback, env) {
     if(ok) await telegramApi(env,"sendMessage",{chat_id:callback.message.chat.id,text:"أهلاً بعودتك! صار بإمكانك استخدام CHANNEL ID.",reply_markup:{inline_keyboard:[[{text:"فتح CHANNEL ID",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
     return json({ok:true});
   }
+  if(String(callback.from.id)!==String(env.ADMIN_ID) && !await isRequiredChannelMember(env,callback.from.id)) {
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"اشترك بالقناة الرسمية أولاً.",show_alert:true});
+    await sendJoinPrompt(env,callback.message.chat.id);
+    return json({ok:true});
+  }
   if(callback.data==="admin:setup") {
     if(String(callback.from.id)!==String(env.ADMIN_ID)){await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"للمدير فقط",show_alert:true});return json({ok:true});}
     await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"جاري تحديث الإعدادات"});
