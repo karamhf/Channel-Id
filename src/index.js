@@ -235,7 +235,7 @@ async function handleBotUpdate(request, env) {
       await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"هذا الأمر مخصص لإدارة CHANNEL ID فقط."});
       return json({ok:true});
     }
-    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"لوحة إدارة CHANNEL ID\\n\\nمرحباً بك. اختر الإجراء المطلوب:",reply_markup:{inline_keyboard:[[{text:"📊 إحصائيات المنصة",callback_data:"admin:stats"}],[{text:"⚙️ إعداد شكل البوت والأوامر",callback_data:"admin:setup"}],[{text:"فتح التطبيق",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"لوحة إدارة CHANNEL ID\n\nمرحباً بك. اختر الإجراء المطلوب:",reply_markup:{inline_keyboard:[[{text:"📊 إحصائيات المنصة",callback_data:"admin:stats"}],[{text:"⚙️ إعداد شكل البوت والأوامر",callback_data:"admin:setup"}],[{text:"فتح التطبيق",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
     return json({ok:true});
   }
   if(!await isRequiredChannelMember(env,uid)) {
