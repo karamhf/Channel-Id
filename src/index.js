@@ -132,6 +132,8 @@ export default {
         await env.DB.prepare("UPDATE pages SET draft_json=?,updated_at=datetime('now') WHERE id=?").bind(JSON.stringify(body.document),page.id).run();
         return json({ saved: true, pageId: page.id });
       }
+      if (env.ASSETS && (path === "/app" || path === "/app/")) { const target = new URL("/index.html", url.origin); target.search = url.search; return env.ASSETS.fetch(new Request(target, request)); }
+      if (env.ASSETS && !path.startsWith("/api/") && path !== "/health") return env.ASSETS.fetch(request);
       return fail("Not found",404);
     } catch (error) {
       console.error("CHANNEL ID API error", error && error.message ? error.message : "unknown");
