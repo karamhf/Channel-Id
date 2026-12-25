@@ -75,6 +75,48 @@ async function telegramApi(env, method, body) {
   return data.result;
 }
 
+async function handleBotCallback(callback, env) {
+  const match = String(callback.data || "").match(/^pub:(approve|reject):([A-Fa-f0-9-]{36})$/);
+  if (!match) { await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"إجراء غير معروف"}); return json({ok:true}); }
+  const publicationId=match[2], action=match[1], actor=String(callback.from.id);
+  const row=await env.DB.prepare("SELECT pub.id,pub.status,p.owner_user_id,p.title,p.id AS page_id,c.telegram_chat_id FROM publications pub JOIN pages p ON p.id=pub.page_id JOIN channels c ON c.id=pub.channel_id WHERE pub.id=?").bind(publicationId).first();
+  if (!row || row.owner_user_id!==actor) {
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"الموافقة متاحة لمالك الصفحة فقط",show_alert:true});
+    return json({ok:true});
+  }
+  if (row.status!=="pending") {
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"تم التعامل مع هذا الطلب مسبقاً"});
+    return json({ok:true});
+  }
+  if (action==="reject") {
+    await env.DB.prepare("UPDATE publications SET status='removed',error_code='rejected',approved_by_user_id=?,approved_at=datetime('now') WHERE id=? AND status='pending'").bind(actor,publicationId).run();
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"تم رفض النشر"});
+    await telegramApi(env,"editMessageText",{chat_id:callback.message.chat.id,message_id:callback.message.message_id,text:"تم رفض نشر الصفحة: "+row.title});
+    return json({ok:true});
+  }
+  if (!env.BOT_USERNAME || !env.APP_SHORT_NAME) {
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"إعداد رابط التطبيق غير مكتمل",show_alert:true});
+    return json({ok:true});
+  }
+  const lock=await env.DB.prepare("UPDATE publications SET status='failed',error_code='publishing' WHERE id=? AND status='pending'").bind(publicationId).run();
+  if (!lock.meta || lock.meta.changes!==1) {
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"هذا الطلب قيد المعالجة"});
+    return json({ok:true});
+  }
+  try {
+    const link="https://t.me/"+env.BOT_USERNAME+"/"+env.APP_SHORT_NAME+"?startapp="+row.page_id;
+    const sent=await telegramApi(env,"sendMessage",{chat_id:row.telegram_chat_id,text:row.title,reply_markup:{inline_keyboard:[[{text:"Open CHANNEL ID",url:link}]]}});
+    await env.DB.prepare("UPDATE publications SET status='published',telegram_message_id=?,post_url=?,approved_by_user_id=?,approved_at=datetime('now'),published_at=datetime('now'),error_code=NULL WHERE id=?").bind(String(sent.message_id),link,actor,publicationId).run();
+    await env.DB.prepare("UPDATE pages SET status='published',published_version_id=(SELECT version_id FROM publications WHERE id=?),published_at=datetime('now'),updated_at=datetime('now') WHERE id=?").bind(publicationId,row.page_id).run();
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"تم النشر في القناة"});
+    await telegramApi(env,"editMessageText",{chat_id:callback.message.chat.id,message_id:callback.message.message_id,text:"تم نشر الصفحة بنجاح: "+row.title});
+  } catch (error) {
+    await env.DB.prepare("UPDATE publications SET status='pending',error_code='telegram_publish_failed' WHERE id=? AND status='failed'").bind(publicationId).run();
+    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"فشل النشر. تقدر تعيد المحاولة.",show_alert:true});
+  }
+  return json({ok:true});
+}
+
 async function handleChannelPost(message, env) {
   const text = String(message.text || message.caption || "");
   const match = text.match(/\/channelid_([A-Fa-f0-9-]{36})/);
@@ -105,6 +147,7 @@ async function handleBotUpdate(request, env) {
   const supplied = request.headers.get("x-telegram-bot-api-secret-token") || "";
   if (!equal(supplied, env.WEBHOOK_SECRET)) return fail("Unauthorized",401);
   const update = await request.json().catch(() => null);
+  if (update && update.callback_query) return await handleBotCallback(update.callback_query,env);
   if (update && update.channel_post) return await handleChannelPost(update.channel_post,env);
   const message = update && update.message;
   if (!message || !message.from || !message.from.id || !message.chat || !message.chat.id) return json({ ok: true });
@@ -224,6 +267,25 @@ export default {
         const initial = JSON.stringify({ schemaVersion: 1, theme: { mode: "light", accent: "#2563eb" }, widgets: [] });
         await env.DB.prepare("INSERT INTO pages (id,channel_id,owner_user_id,title,is_primary,draft_json) VALUES (?,?,?,?,?,?)").bind(pageId,body.channelId,owner.user_id,body.title.trim(),count.count === 0 ? 1 : 0,initial).run();
         return json({ page: { id: pageId, channelId: body.channelId, title: body.title.trim(), status: "draft" } },201);
+      }
+      const publishMatch = path.match(/^\/api\/pages\/([A-Za-z0-9_-]+)\/publish-request$/);
+      if (request.method === "POST" && publishMatch) {
+        const auth = await authenticated(request,env);
+        if (auth.error) return fail(auth.error,auth.status);
+        if (!env.BOT_USERNAME || !env.APP_SHORT_NAME) return fail("Bot Mini App link settings are not configured",503);
+        const page = await env.DB.prepare("SELECT id,channel_id,owner_user_id,title,draft_json FROM pages WHERE id=?").bind(publishMatch[1]).first();
+        if (!page) return fail("Page not found",404);
+        const manager = await env.DB.prepare("SELECT 1 AS ok FROM channel_managers WHERE channel_id=? AND user_id=?").bind(page.channel_id,auth.user.id).first();
+        if (!manager) return fail("You do not manage this page",403);
+        let document;
+        try { document=JSON.parse(page.draft_json); } catch { return fail("Draft is unavailable",500); }
+        if (!validDocument(document)) return fail("Draft is invalid");
+        const current = await env.DB.prepare("SELECT COALESCE(MAX(version_number),0) AS version FROM page_versions WHERE page_id=?").bind(page.id).first();
+        const versionId=id(), publicationId=id(), version=Number(current.version||0)+1;
+        await env.DB.prepare("INSERT INTO page_versions (id,page_id,version_number,document_json,schema_version,created_by_user_id) VALUES (?,?,?,?,1,?)").bind(versionId,page.id,version,JSON.stringify(document),auth.user.id).run();
+        await env.DB.prepare("INSERT INTO publications (id,page_id,channel_id,version_id,status) VALUES (?,?,?,?,'pending')").bind(publicationId,page.id,page.channel_id,versionId).run();
+        await telegramApi(env,"sendMessage",{chat_id:page.owner_user_id,text:"طلب نشر جديد لصفحتك: "+page.title+"\nوافق حتى ينشرها البوت في قناتك.",reply_markup:{inline_keyboard:[[{text:"Approve",callback_data:"pub:approve:"+publicationId},{text:"Reject",callback_data:"pub:reject:"+publicationId}]]}});
+        return json({requested:true,publicationId,version},201);
       }
       const draftMatch = path.match(/^\/api\/pages\/([A-Za-z0-9_-]+)\/draft$/);
       if (request.method === "PUT" && draftMatch) {
