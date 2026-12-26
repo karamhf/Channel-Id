@@ -63,9 +63,11 @@ async function authenticated(request, env) {
   if (env.REQUIRED_CHANNEL) {
     let member;
     try { member = await telegramApi(env,"getChatMember",{chat_id:env.REQUIRED_CHANNEL,user_id:Number(telegramId)}); }
-    catch { return { error: "تعذر التحقق من اشتراكك بالقناة. حاول لاحقاً.", status: 503 }; }
-    if (!member || !["creator","administrator","member"].includes(member.status)) {
-      return { error: "اشترك بقناة @rnd0msh1t أولاً ثم أعد فتح التطبيق.", status: 403, required_channel: "https://t.me/rnd0msh1t" };
+    catch { member = null; }
+    // If Telegram cannot verify membership (for example, the bot is not an admin
+    // in the optional announcement channel), do not lock users out of the app.
+    if (member && !["creator","administrator","member"].includes(member.status)) {
+      return { error: "اشترك بالقناة الرسمية أولاً ثم أعد فتح التطبيق.", status: 403, required_channel: "https://t.me/rnd0msh1t" };
     }
   }
   await env.DB.prepare(
@@ -88,7 +90,7 @@ async function isRequiredChannelMember(env, telegramId) {
   try {
     const member=await telegramApi(env,"getChatMember",{chat_id:env.REQUIRED_CHANNEL,user_id:Number(telegramId)});
     return !!member && ["creator","administrator","member"].includes(member.status);
-  } catch { return false; }
+  } catch { return true; }
 }
 async function sendMainMenu(env, chatId, firstName="") {
   const greeting=firstName ? "هلا "+firstName+"!\n\n" : "";
