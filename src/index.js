@@ -60,16 +60,7 @@ async function authenticated(request, env) {
   const user = await verifyTelegram(request.headers.get("x-telegram-init-data"), env.BOT_TOKEN);
   if (!user) return { error: "Invalid or expired Telegram session", status: 401 };
   const telegramId = String(user.id);
-  if (env.REQUIRED_CHANNEL) {
-    let member;
-    try { member = await telegramApi(env,"getChatMember",{chat_id:env.REQUIRED_CHANNEL,user_id:Number(telegramId)}); }
-    catch { member = null; }
-    // If Telegram cannot verify membership (for example, the bot is not an admin
-    // in the optional announcement channel), do not lock users out of the app.
-    if (member && !["creator","administrator","member"].includes(member.status)) {
-      return { error: "اشترك بالقناة الرسمية أولاً ثم أعد فتح التطبيق.", status: 403, required_channel: "https://t.me/rnd0msh1t" };
-    }
-  }
+  // TEMPORARILY DISABLED: required-channel membership check.
   await env.DB.prepare(
     "INSERT INTO users (id,telegram_id,username,first_name,last_name,language_code,is_premium,last_seen_at) VALUES (?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name,last_name=excluded.last_name,language_code=excluded.language_code,is_premium=excluded.is_premium,last_seen_at=datetime('now'),updated_at=datetime('now')"
   ).bind(telegramId,telegramId,user.username || null,user.first_name || null,user.last_name || null,user.language_code || null,user.is_premium ? 1 : 0).run();
@@ -90,11 +81,8 @@ async function telegramApi(env, method, body) {
 }
 
 async function isRequiredChannelMember(env, telegramId) {
-  if (!env.REQUIRED_CHANNEL) return true;
-  try {
-    const member=await telegramApi(env,"getChatMember",{chat_id:env.REQUIRED_CHANNEL,user_id:Number(telegramId)});
-    return !!member && ["creator","administrator","member"].includes(member.status);
-  } catch { return true; }
+  // TEMPORARILY DISABLED: allow all users while subscription flow is tested.
+  return true;
 }
 async function sendMainMenu(env, chatId, firstName="") {
   const greeting=firstName ? "هلا "+firstName+"!\\n\\n" : "";
@@ -153,11 +141,7 @@ async function handleBotCallback(callback, env) {
     if(ok) await telegramApi(env,"sendMessage",{chat_id:callback.message.chat.id,text:"أهلاً بعودتك! صار بإمكانك استخدام CHANNEL ID.",reply_markup:{inline_keyboard:[[{text:"فتح CHANNEL ID",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
     return json({ok:true});
   }
-  if(String(callback.from.id)!==String(env.ADMIN_ID) && !await isRequiredChannelMember(env,callback.from.id)) {
-    await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"اشترك بالقناة الرسمية أولاً.",show_alert:true});
-    await sendJoinPrompt(env,callback.message.chat.id);
-    return json({ok:true});
-  }
+  // TEMPORARILY DISABLED: required-channel gate for callbacks.
   if(callback.data==="admin:setup") {
     if(String(callback.from.id)!==String(env.ADMIN_ID)){await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"للمدير فقط",show_alert:true});return json({ok:true});}
     await telegramApi(env,"answerCallbackQuery",{callback_query_id:callback.id,text:"جاري تحديث الإعدادات"});
@@ -295,10 +279,7 @@ async function handleBotUpdate(request, env) {
     await sendMainMenu(env,message.chat.id,user.first_name||"");
     return json({ok:true});
   }
-  if(!await isRequiredChannelMember(env,uid)) {
-    await sendJoinPrompt(env,message.chat.id);
-    return json({ok:true});
-  }
+  // TEMPORARILY DISABLED: required-channel gate for messages.
   if (message.chat_shared) {
     const chatId=String(message.chat_shared.chat_id);
     const member=await telegramApi(env,"getChatMember",{chat_id:chatId,user_id:Number(uid)});
@@ -323,19 +304,6 @@ async function handleBotUpdate(request, env) {
     const channel=await env.DB.prepare("SELECT id FROM channels WHERE telegram_chat_id=?").bind(chatId).first();
     await env.DB.prepare("INSERT OR IGNORE INTO channel_managers (id,channel_id,user_id,role) VALUES (?,?,?,'owner')").bind(id(),channel.id,uid).run();
     await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"تم ربط "+title+" بنجاح! هسه تقدر تنشئ صفحتك وتتحكم بتصميمها.",reply_markup:{remove_keyboard:true,inline_keyboard:[[{text:"فتح CHANNEL ID",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
-    return json({ok:true});
-  }
-  if (text.startsWith("/start") || text==="/menu") {
-    const me = await telegramApi(env,"getMe",{});
-    const hook = await telegramApi(env,"getWebhookInfo",{});
-    await env.DB.prepare("INSERT INTO worker_diagnostics (stage,message) VALUES (?,?)").bind("telegram_context",JSON.stringify({
-      bot_username:me.username||null,
-      expected_bot_match:String(me.id)==="9212380155",
-      chat_type:message.chat.type||"unknown",
-      webhook_url:hook.url||"",
-      pending_updates:hook.pending_update_count||0
-    })).run();
-    await sendMainMenu(env,message.chat.id,user.first_name||"");
     return json({ok:true});
   }
   if (text.startsWith("/help")) { await sendHelp(env,message.chat.id); return json({ok:true}); }
