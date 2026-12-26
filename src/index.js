@@ -260,6 +260,21 @@ async function handleBotUpdate(request, env) {
     }
     await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"لوحة إدارة CHANNEL ID\n\nمرحباً بك. اختر الإجراء المطلوب:",reply_markup:{inline_keyboard:[[{text:"📊 إحصائيات المنصة",callback_data:"admin:stats"}],[{text:"⚙️ إعداد شكل البوت والأوامر",callback_data:"admin:setup"}],[{text:"فتح التطبيق",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}]]}});
     return json({ok:true});
+  }  if (text.startsWith("/start") || text==="/menu") {
+    let me = null, hook = null;
+    try { me = await telegramApi(env,"getMe",{}); } catch (e) {}
+    try { hook = await telegramApi(env,"getWebhookInfo",{}); } catch (e) {}
+    await env.DB.prepare("INSERT INTO worker_diagnostics (stage,message) VALUES (?,?)").bind("telegram_context",JSON.stringify({
+      bot_username:me?.username||null,
+      expected_bot_match:me ? String(me.id)==="9212380155" : null,
+      chat_type:message.chat.type||"unknown",
+      update_type:Object.keys(update||{}).join(","),
+      required_channel_configured:!!env.REQUIRED_CHANNEL,
+      webhook_url:hook?.url||"",
+      pending_updates:hook?.pending_update_count??null
+    })).run();
+    await sendMainMenu(env,message.chat.id,user.first_name||"");
+    return json({ok:true});
   }
   if(!await isRequiredChannelMember(env,uid)) {
     await sendJoinPrompt(env,message.chat.id);
