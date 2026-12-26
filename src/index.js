@@ -417,7 +417,7 @@ export default {
         }));
         return json({channels});
       }
-      const channelPhotoMatch = path.match(/^\\/api\\/channels\\/([A-Fa-f0-9-]{36})\\/photo$/);
+      const channelPhotoMatch = path.match(/^\/api\/channels\/([A-Fa-f0-9-]{36})\/photo$/);
       if (request.method === "GET" && channelPhotoMatch) {
         const auth = await authenticated(request,env);
         if (auth.error) return fail(auth.error,auth.status);
