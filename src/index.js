@@ -249,13 +249,18 @@ async function handleBotUpdate(request, env) {
   }));
   try {
     const msg = update?.message || update?.edited_message || update?.channel_post || null;
+    let botInfo=null,hookInfo=null;
+    try { botInfo=await telegramApi(env,"getMe",{}); } catch(e) {}
+    try { hookInfo=await telegramApi(env,"getWebhookInfo",{}); } catch(e) {}
     await env.DB.prepare("INSERT INTO worker_diagnostics (stage,message) VALUES (?,?)").bind("telegram_incoming",JSON.stringify({
       update_type:Object.keys(update||{}).join(","),
       text:msg?.text||msg?.caption||null,
       chat_type:msg?.chat?.type||null,
       is_private:msg?.chat?.type==="private",
-      chat_id_present:!!msg?.chat?.id,
-      from_id_present:!!msg?.from?.id,
+      bot_username:botInfo?.username||null,
+      expected_bot_match:botInfo?String(botInfo.id)==="9212380155":null,
+      webhook_url:hookInfo?.url||null,
+      pending_updates:hookInfo?.pending_update_count??null,
       callback_data:update?.callback_query?.data||null
     })).run();
   } catch (e) {
