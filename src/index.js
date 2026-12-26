@@ -358,14 +358,12 @@ export default {
         const pageId = decodeURIComponent(path.slice("/api/public/".length));
         if (!pageId || pageId.length > 128) return fail("Invalid page identifier");
         const row = await env.DB.prepare(
-          "SELECT p.id,p.channel_id,c.telegram_chat_id,p.title,p.slug,p.status,v.version_number,v.schema_version,v.document_json FROM pages p JOIN channels c ON c.id=p.channel_id JOIN page_versions v ON v.id=p.published_version_id WHERE (p.id=? OR p.slug=?) AND p.status='published' LIMIT 1"
+          "SELECT p.id,p.channel_id,c.telegram_chat_id,c.username,p.title,p.slug,p.status,v.version_number,v.schema_version,v.document_json FROM pages p JOIN channels c ON c.id=p.channel_id JOIN page_versions v ON v.id=p.published_version_id WHERE (p.id=? OR p.slug=?) AND p.status='published' LIMIT 1"
         ).bind(pageId,pageId).first();
         if (!row) return fail("Page not found",404);
         let document;
         try { document = JSON.parse(row.document_json); } catch { return fail("Published page is unavailable",500); }
-        const channel={members:null,photoUrl:null};
-        try { channel.members=await telegramApi(env,"getChatMemberCount",{chat_id:row.telegram_chat_id}); } catch {}
-        try { if((await telegramApi(env,"getChat",{chat_id:row.telegram_chat_id})).photo) channel.photoUrl="/api/channels/"+row.channel_id+"/photo"; } catch {}
+        const channel={members:null,photoUrl:"/api/channels/"+row.channel_id+"/photo",telegramChatId:row.telegram_chat_id,username:row.username};
         return json({ page: { channel, id: row.id, title: row.title, slug: row.slug, version: row.version_number, schemaVersion: row.schema_version, document } });
       }
       if (request.method === "POST" && path === "/api/auth/telegram") {
@@ -383,13 +381,23 @@ export default {
         const auth = await authenticated(request,env);
         if (auth.error) return fail(auth.error,auth.status);
         const result = await env.DB.prepare("SELECT c.id,c.telegram_chat_id,c.title,c.username,cm.role FROM channels c JOIN channel_managers cm ON cm.channel_id=c.id WHERE cm.user_id=? AND c.status='active' ORDER BY c.title").bind(auth.user.id).all();
-        const channels = await Promise.all((result.results||[]).map(async c => {
-          let members=null, hasPhoto=false;
-          try { members=await telegramApi(env,"getChatMemberCount",{chat_id:c.telegram_chat_id}); } catch {}
-          try { const chat=await telegramApi(env,"getChat",{chat_id:c.telegram_chat_id}); hasPhoto=Boolean(chat.photo?.big_file_id||chat.photo?.small_file_id); } catch {}
-          return {id:c.id,title:c.title,username:c.username,role:c.role,members,hasPhoto,photoUrl:hasPhoto?"/api/channels/"+c.id+"/photo":null};
+        // Keep the workspace list independent from Telegram's upstream API latency.
+        // Live channel metadata is loaded separately after the editor is already usable.
+        const channels = (result.results||[]).map(c => ({
+          id:c.id,title:c.title,username:c.username,role:c.role,
+          telegramChatId:c.telegram_chat_id,members:null,hasPhoto:null,
+          photoUrl:"/api/channels/"+c.id+"/photo"
         }));
         return json({channels});
+      }
+      const channelStatsMatch = path.match(/^\/api\/channels\/([A-Fa-f0-9-]{36})\/stats$/);
+      if (request.method === "GET" && channelStatsMatch) {
+        const auth = await authenticated(request,env);
+        if (auth.error) return fail(auth.error,auth.status);
+        const channel = await env.DB.prepare("SELECT c.telegram_chat_id FROM channels c JOIN channel_managers cm ON cm.channel_id=c.id WHERE c.id=? AND cm.user_id=? AND c.status='active'").bind(channelStatsMatch[1],auth.user.id).first();
+        if (!channel) return fail("Channel not found",404);
+        const members = await telegramApi(env,"getChatMemberCount",{chat_id:channel.telegram_chat_id});
+        return json({members});
       }
       const channelPhotoMatch = path.match(/^\/api\/channels\/([A-Fa-f0-9-]{36})\/photo$/);
       if (request.method === "GET" && channelPhotoMatch) {
@@ -413,7 +421,8 @@ export default {
         if (!manager) return fail("You do not manage this page",403);
         let document;
         try { document=JSON.parse(page.draft_json); } catch { return fail("Draft is unavailable",500); }
-        return json({page:{...page,title:page.channel_title,draft_json:undefined,document}});
+        const latestPublication = await env.DB.prepare("SELECT status FROM publications WHERE page_id=? ORDER BY rowid DESC LIMIT 1").bind(page.id).first();
+        return json({page:{...page,title:page.channel_title,draft_json:undefined,document,latestPublication:latestPublication?.status||null}});
       }
       if (request.method === "GET" && path === "/api/pages") {
         const auth = await authenticated(request, env);

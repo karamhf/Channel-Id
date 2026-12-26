@@ -1,0 +1,18 @@
+name: Validate JavaScript
+on:
+  push:
+    branches: [main, redesign/editor-v2]
+  pull_request:
+    branches: [main]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker
+        run: node --check src/index.js
+      - name: Check Mini App
+        run: node --check app/app.js
