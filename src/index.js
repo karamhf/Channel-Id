@@ -97,12 +97,18 @@ async function isRequiredChannelMember(env, telegramId) {
   } catch { return true; }
 }
 async function sendMainMenu(env, chatId, firstName="") {
-  const greeting=firstName ? "هلا "+firstName+"!\n\n" : "";
-  await telegramApi(env,"sendMessage",{chat_id:chatId,text:greeting+"مرحباً بيك في CHANNEL ID\nمساحة خاصة لقناتك، تصممها بهويتك وتتحكم بكل تفاصيلها.\n\nشنو تحب تسوي؟",reply_markup:{inline_keyboard:[
-    [{text:"✦ فتح مساحة العمل",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}],
-    [{text:"＋ ربط قناة",callback_data:"menu:link"},{text:"▦ مكتبتي",callback_data:"menu:library"}],
-    [{text:"❔ طريقة الاستخدام",callback_data:"menu:how"},{text:"⌂ القائمة الرئيسية",callback_data:"menu:home"}]
-  ]}});
+  const greeting=firstName ? "هلا "+firstName+"!\\n\\n" : "";
+  const messageText=greeting+"مرحباً بيك في CHANNEL ID\\nمساحة خاصة لقناتك، تصممها بهويتك وتتحكم بكل تفاصيلها.\\n\\nشنو تحب تسوي؟";
+  try {
+    await telegramApi(env,"sendMessage",{chat_id:chatId,text:messageText,reply_markup:{inline_keyboard:[
+      [{text:"✦ فتح مساحة العمل",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}],
+      [{text:"＋ ربط قناة",callback_data:"menu:link"},{text:"▦ مكتبتي",callback_data:"menu:library"}],
+      [{text:"❔ طريقة الاستخدام",callback_data:"menu:how"},{text:"⌂ القائمة الرئيسية",callback_data:"menu:home"}]
+    ]}});
+  } catch (error) {
+    try { await env.DB.prepare("INSERT INTO worker_diagnostics (stage,message) VALUES (?,?)").bind("menu_keyboard_fallback",String(error&&error.message||"unknown").slice(0,500)).run(); } catch {}
+    await telegramApi(env,"sendMessage",{chat_id:chatId,text:messageText+"\\n\\nفتح التطبيق: https://channel-id-api.karamcamn.workers.dev/app"});
+  }
 }
 async function sendHelp(env, chatId) {
   await telegramApi(env,"sendMessage",{chat_id:chatId,text:"دليل CHANNEL ID\n\n1) اربط قناتك من «ربط قناة».\n2) افتح مساحة العمل وأنشئ صفحة.\n3) أضف العناصر وعدّل الألوان والمحتوى.\n4) احفظ المسودة واطلب النشر.\n5) وافق على طلب النشر من محادثة البوت حتى يظهر الرابط بقناتك.\n\nالأوامر المتاحة:\n/start — القائمة الرئيسية\n/link — ربط قناة\n/library — مكتبة الوسائط\n/help — المساعدة",reply_markup:{inline_keyboard:[[{text:"فتح مساحة العمل",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}],[{text:"رجوع للقائمة",callback_data:"menu:home"}]]}});
@@ -286,6 +292,15 @@ async function handleBotUpdate(request, env) {
     return json({ok:true});
   }
   if (text.startsWith("/start") || text==="/menu") {
+    const me = await telegramApi(env,"getMe",{});
+    const hook = await telegramApi(env,"getWebhookInfo",{});
+    await env.DB.prepare("INSERT INTO worker_diagnostics (stage,message) VALUES (?,?)").bind("telegram_context",JSON.stringify({
+      bot_username:me.username||null,
+      expected_bot_match:String(me.id)==="9212380155",
+      chat_type:message.chat.type||"unknown",
+      webhook_url:hook.url||"",
+      pending_updates:hook.pending_update_count||0
+    })).run();
     await sendMainMenu(env,message.chat.id,user.first_name||"");
     return json({ok:true});
   }
