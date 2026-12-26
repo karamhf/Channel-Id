@@ -126,7 +126,8 @@ root.addEventListener("click",async e=>{
       draw();
     }
     if(a==="save"){await save();tg.disableClosingConfirmation?.();tg.showAlert("تم الحفظ ✓")}
-    if(a==="publish"){await save();await api(`/api/pages/${page.id}/publish-request`,"POST",{});page.status="بانتظار الموافقة";tg.showAlert("تم إرسال طلب النشر. افتح محادثة البوت ووافق على الطلب حتى تظهر الصفحة بالقناة.")}
+    if(a==="publish"){await save();sheet(`<div class="sheet-title"><b>مراجعة النشر</b><small>صفحتك جاهزة لإرسال طلب الموافقة</small></div><p>سيصل طلب إلى محادثة البوت. لن تُنشر الصفحة إلا بعد موافقتك من تيليجرام.</p><p class="muted">القناة: ${esc(chan.title||chan.username||"قناتك")}</p><div class="tool-row">${btn("confirmPublish","إرسال طلب الموافقة")}${btn("close","رجوع","alt")}</div>`)}
+    if(a==="confirmPublish"){await api(`/api/pages/${page.id}/publish-request`,"POST",{});page.status="pending";editor();tg.showAlert("تم إرسال طلب النشر. افتح محادثة البوت واضغط موافقة حتى تظهر الصفحة بالقناة.")}
     if(["alignLeft","alignCenter","alignRight"].includes(a)){snap();const w=doc.widgets[i];w.style||={};const width=num(w.style.w,20,100,100);w.style.x=a==="alignCenter"?0:a==="alignLeft"?-((100-width)/2):((100-width)/2);w.style.y=0;draw();editWidget()}
   }catch(err){tg?.showAlert?tg.showAlert(err.message):alert(err.message)}
 });
