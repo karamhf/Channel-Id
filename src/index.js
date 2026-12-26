@@ -419,9 +419,7 @@ export default {
       }
       const channelPhotoMatch = path.match(/^\/api\/channels\/([A-Fa-f0-9-]{36})\/photo$/);
       if (request.method === "GET" && channelPhotoMatch) {
-        const auth = await authenticated(request,env);
-        if (auth.error) return fail(auth.error,auth.status);
-        const channel=await env.DB.prepare("SELECT c.telegram_chat_id FROM channels c JOIN channel_managers cm ON cm.channel_id=c.id WHERE c.id=? AND cm.user_id=?").bind(channelPhotoMatch[1],auth.user.id).first();
+        const channel=await env.DB.prepare("SELECT telegram_chat_id FROM channels WHERE id=? AND status='active'").bind(channelPhotoMatch[1]).first();
         if (!channel) return fail("Channel not found",404);
         const chat=await telegramApi(env,"getChat",{chat_id:channel.telegram_chat_id});
         const fileId=chat.photo?.big_file_id||chat.photo?.small_file_id;
