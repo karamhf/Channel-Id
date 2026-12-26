@@ -7,8 +7,8 @@ const hex=v=>/^#[0-9a-f]{6}$/i.test(v)?v:"";
 const num=(v,a,b,d)=>v===""||v==null||isNaN(v)?d:Math.min(b,Math.max(a,+v));
 const https=u=>/^https:\/\//i.test(u||"")?u:"";
 const lines=v=>String(v||"").split("\n").map(x=>x.trim()).filter(Boolean);
-async function api(path,method="GET",body){
-  const r=await fetch(path,{method,body:body&&JSON.stringify(body),headers:{"content-type":"application/json","x-telegram-init-data":tg?.initData||""},signal:AbortSignal.timeout?.(15000)});
+async function api(path,method="GET",body,timeout=15000){
+  const r=await fetch(path,{method,body:body&&JSON.stringify(body),headers:{"content-type":"application/json","x-telegram-init-data":tg?.initData||""},signal:AbortSignal.timeout?.(timeout)});
   const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"فشل الطلب");return d;
 }
 const F={bot:"يوزر بوت التواصل أو رابطه",label:"نص الزر",dim:"حجم الصورة",title:"العنوان",name:"الاسم",bio:"النبذة",text:"النص",url:"رابط HTTPS",urls:"الروابط (رابط بكل سطر)",links:"الأزرار (الاسم | الرابط، بكل سطر)",date:"التاريخ",height:"الارتفاع",mediaId:"من مكتبتك"};
@@ -18,8 +18,8 @@ let pages=[],channels=[],media=[],user={},page,doc,sel=null,undo=[],chan={},move
 function inner(w,edit){
   const p=w.properties||{},t=w.type,h=p.title?`<h3>${esc(p.title)}</h3>`:"";
   const pic=c=>{if(p.mediaId&&edit)return "<p>🖼 صورة من مكتبتك (تظهر بعد النشر)</p>";const u=p.mediaId?"/media/"+p.mediaId:https(p.url);return u?`<img class="${c}" src="${esc(u)}" alt="">`:edit?"<p>🖼 اختر صورة</p>":""};
-  if(t==="ChannelPhoto"){const d=num(p.dim,48,240,110),z=`width:${d}px;height:${d}px`;return chan.photoUrl?`<img class="av" style="${z}" src="${esc(chan.photoUrl)}" alt="">`:`<div class="av ph" style="${z}">📢</div>`}
-  if(t==="ChannelMembers")return `<h3>${chan.members==null?"—":Number(chan.members).toLocaleString("en-US")}</h3><p>مشترك</p>`;
+  if(t==="ChannelPhoto"){const d=num(p.dim,48,240,110),r=p.frame==="square"?"8px":p.frame==="rounded"?"24px":"50%",b=num(p.border,0,12,0),bc=hex(p.borderColor)||"var(--pa)",z=`width:${d}px;height:${d}px;border-radius:${r};border:${b}px solid ${bc};object-fit:cover`;return chan.photoUrl?`<img class="av" style="${z}" src="${esc(chan.photoUrl)}" alt="">`:`<div class="av ph" style="${z}">📢</div>`}
+  if(t==="ChannelMembers"){const r=p.frame==="pill"?"999px":p.frame==="square"?"8px":"18px",b=num(p.border,0,8,0),bc=hex(p.borderColor)||"var(--pa)";return `<div class="member-count" style="border-radius:${r};border:${b}px solid ${bc}"><strong>${chan.members==null?"—":Number(chan.members).toLocaleString("en-US")}</strong><span>مشترك</span></div>`}
   if(t==="ContactBot"){const m=String(p.bot||"").trim().match(/^(?:https?:\/\/)?(?:t\.me\/|@)?([a-z]\w{3,31})\/?(\?start=[\w-]+)?$/i);return m?`<a class="link" target="_blank" rel="noopener" href="https://t.me/${m[1]}${m[2]||""}">${esc(p.label||"تواصل ويانه")}</a>`:edit?"<p>🤖 اكتب يوزر بوت التواصل</p>":""}
   if(t==="Avatar")return pic("av");
   if(t==="Image"||t==="ImageBanner")return pic("");
@@ -123,7 +123,7 @@ root.addEventListener("click",async e=>{
       draw();
     }
     if(a==="save"){await save();tg.disableClosingConfirmation?.();tg.showAlert("تم الحفظ ✓")}
-    if(a==="publish"){await save();await api(`/api/pages/${page.id}/publish-request`,"POST",{});tg.showAlert("وافق على النشر من محادثة البوت")}
+    if(a==="publish"){await save();await api(`/api/pages/${page.id}/publish-request`,"POST",{});page.status="بانتظار الموافقة";tg.showAlert("تم إرسال طلب النشر. افتح محادثة البوت ووافق على الطلب حتى تظهر الصفحة بالقناة.")}
   }catch(err){tg?.showAlert?tg.showAlert(err.message):alert(err.message)}
 });
 root.addEventListener("pointerdown",e=>{
