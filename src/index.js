@@ -231,6 +231,12 @@ async function handleBotUpdate(request, env) {
   const supplied = request.headers.get("x-telegram-bot-api-secret-token") || "";
   if (!equal(supplied, env.WEBHOOK_SECRET)) return fail("Unauthorized",401);
   const update = await request.json().catch(() => null);
+  console.log("CHANNEL ID Telegram update", JSON.stringify({
+    keys: update && typeof update === "object" ? Object.keys(update) : [],
+    text: update?.message?.text || null,
+    callback: update?.callback_query?.data || null,
+    hasMessage: !!update?.message
+  }));
   if (update && update.callback_query) return await handleBotCallback(update.callback_query,env);
   const message = update && update.message;
   if (!message || !message.from || !message.from.id || !message.chat || !message.chat.id) return json({ ok: true });
