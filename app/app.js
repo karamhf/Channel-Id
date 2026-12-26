@@ -5,7 +5,14 @@ const connection = document.querySelector("#connection");
 const api = async (path, options = {}) => {
   const headers = { "content-type": "application/json", ...(options.headers || {}) };
   if (tg?.initData) headers["x-telegram-init-data"] = tg.initData;
-  const response = await fetch(path, { ...options, headers });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  let response;
+  try { response = await fetch(path, { ...options, headers, signal: controller.signal }); }
+  catch (error) {
+    if (error.name === "AbortError") throw new Error("الاتصال بالسيرفر تأخر أكثر من 15 ثانية. جرّب تحديث التطبيق.");
+    throw new Error("تعذّر الاتصال بالسيرفر. تأكد من اتصال الإنترنت وحاول مجدداً.");
+  } finally { clearTimeout(timer); }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "Request failed");
   return data;
@@ -17,7 +24,7 @@ const premiumTypes = ["Gallery","VideoGallery","MusicPlayer","Statistics","Conta
 const allTypes = [...freeTypes,...premiumTypes];
 const labels = {ProfileCard:"بطاقة شخصية",AboutMe:"نبذة عني",Avatar:"الصورة الشخصية",SocialLinks:"روابط التواصل",Biography:"السيرة التعريفية",PersonalInformation:"معلومات شخصية",Image:"صورة",ImageBanner:"صورة عريضة",Gallery:"معرض الصور (مميز)",VideoGallery:"معرض الفيديو (مميز)",MusicPlayer:"مشغل الموسيقى (مميز)",Clock:"الساعة",Countdown:"العد التنازلي",Statistics:"الإحصائيات (مميز)",InformationCard:"بطاقة معلومات",CustomText:"نص",Divider:"فاصل",Spacer:"مسافة",Buttons:"أزرار",Cards:"بطاقات",Containers:"حاويات (مميز)",BackgroundSections:"أقسام الخلفية (مميز)",ColorBlocks:"كتل لونية"};
 let pages=[], channels=[], templates=[], media=[], currentPage=null, documentState=null, showBlockPicker=false;
-const showError = message => { root.innerHTML = '<div class="notice error">' + esc(message) + '</div><button class="btn secondary" type="button" data-action="back">العودة</button>'; };
+const showError = message => { root.innerHTML = '<div class="notice error">' + esc(message) + '</div><button class="btn" type="button" data-action="retry">إعادة المحاولة</button>'; };
 const notice = (message, kind="success") => { const el=document.querySelector("#editorNotice"); if(el){el.hidden=false;el.className="notice "+kind;el.textContent=message;} };
 function widgetDefaults(type) {
   const properties = {};
@@ -60,9 +67,11 @@ function renderDashboard() {
 }
 async function loadDashboard() {
   if(!tg?.initData){connection.textContent="افتحه من تيليغرام";root.innerHTML='<section class="hero"><p class="eyebrow">تطبيق تيليغرام المصغّر</p><h1>Your channel.<br><em>Your space.</em></h1><p class="muted">Open this page from the CHANNEL ID bot to manage your pages.</p></section><div class="empty"><strong>تحتاج جلسة تيليغرام</strong><p>لوحة التحكم تعمل من داخل تيليغرام.</p></div>';return;}
+  connection.textContent="التحقق من الجلسة…";
   await api("/api/auth/telegram",{method:"POST",body:"{}"});
-  connection.textContent="متصل";
+  connection.textContent="تحميل المساحات…";
   const results=await Promise.all([api("/api/pages"),api("/api/channels"),api("/api/templates"),api("/api/media")]);
+  connection.textContent="متصل";
   pages=results[0].pages||[];channels=results[1].channels||[];templates=results[2].templates||[];media=results[3].media||[];
   renderDashboard();
 }
@@ -93,7 +102,7 @@ root.addEventListener("click",async e=>{
   const button=e.target.closest("[data-action]"); if(!button || button.disabled)return;
   const action=button.dataset.action;
   try {
-    if(action==="back"){await loadDashboard();}
+    if(action==="back"||action==="retry"){connection.textContent="جارٍ إعادة الاتصال…";await loadDashboard();}
     if(action==="create"){
       const channelId=document.querySelector("#newChannel")?.value,title=document.querySelector("#newTitle")?.value.trim();
       if(!channelId||!title)throw new Error("اختر قناة واكتب عنوان الصفحة.");
