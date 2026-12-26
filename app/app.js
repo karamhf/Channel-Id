@@ -75,7 +75,8 @@ const save=()=>api(`/api/pages/${page.id}/draft`,"PUT",{document:doc});
 async function open(id){page=(await api("/api/pages/"+id)).page;doc=page.document;doc.widgets||=[];if(!doc.seeded){doc.widgets.unshift(...["ChannelPhoto","ChannelMembers"].filter(t=>!doc.widgets.some(w=>w.type===t)).map(type=>({id:crypto.randomUUID(),type,properties:{},style:{w:60}})));doc.seeded=true}undo=[];editor()}
 async function home(){
   [{pages},{channels},{media}]=await Promise.all(["pages","channels","media"].map(x=>api("/api/"+x)));
-  root.innerHTML=`<h2>قنواتك</h2>`+channels.map(c=>`<button class="item" data-c="${esc(c.id)}">${c.photoUrl?`<img src="${esc(c.photoUrl)}" alt="">`:"📢"}<span><b>${esc(c.title)}</b><br><span class="muted">${c.members??"—"} مشترك</span></span></button>`).join("")+`<p class="muted">ملفات مكتبتك: ${media.length}</p>${btn("bot","＋ ربط قناة من البوت")}`;
+  root.innerHTML=`<section class="home-hero"><span class="eyebrow">CHANNEL ID / WORKSPACE</span><h2>مساحات قنواتك</h2><p>صمّم صفحة قناتك، رتّب محتواها، واطلب نشرها بعد ما تكمّل.</p></section>`+channels.map(c=>`<button class="item channel-item" data-c="${esc(c.id)}"><img src="${esc(c.photoUrl)}" alt=""><span class="channel-copy"><b>${esc(c.title)}</b><small>${esc(c.username?"@"+c.username:c.telegramChatId||"Channel ID")}</small><small class="muted">${pages.some(p=>p.channel_id===c.id)?"صفحتك محفوظة":"أنشئ مساحة لهذه القناة"}</small></span><span class="item-arrow">←</span></button>`).join("")+`<div class="library-foot"><span>مكتبتك · ${media.length} ملف</span>${btn("bot","＋ ربط قناة")}</div>`;
+  channels.forEach(async c=>{try{const d=await api("/api/channels/"+c.id+"/stats","GET",undefined,4500);c.members=d.members;const n=root.querySelector(`[data-c="${c.id}"] .muted`);if(n)n.textContent="صفحتك محفوظة · "+Number(c.members).toLocaleString("en-US")+" مشترك"}catch{}});
 }
 async function start(){
   try{
