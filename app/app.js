@@ -1,144 +1,143 @@
-const tg = window.Telegram?.WebApp;
-tg?.ready(); tg?.expand();
-const root = document.querySelector("#app");
-const connection = document.querySelector("#connection");
-const api = async (path, options = {}) => {
-  const headers = { "content-type": "application/json", ...(options.headers || {}) };
-  if (tg?.initData) headers["x-telegram-init-data"] = tg.initData;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  let response;
-  try { response = await fetch(path, { ...options, headers, signal: controller.signal }); }
-  catch (error) {
-    if (error.name === "AbortError") throw new Error("الاتصال بالسيرفر تأخر أكثر من 15 ثانية. جرّب تحديث التطبيق.");
-    throw new Error("تعذّر الاتصال بالسيرفر. تأكد من اتصال الإنترنت وحاول مجدداً.");
-  } finally { clearTimeout(timer); }
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Request failed");
-  return data;
-};
-const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-const uid = () => crypto.randomUUID();
-const freeTypes = ["ProfileCard","AboutMe","Avatar","SocialLinks","Biography","PersonalInformation","Image","ImageBanner","Clock","Countdown","InformationCard","CustomText","Divider","Spacer","Buttons","Cards","ColorBlocks"];
-const premiumTypes = ["Gallery","VideoGallery","MusicPlayer","Statistics","Containers","BackgroundSections"];
-const allTypes = [...freeTypes,...premiumTypes];
-const labels = {ProfileCard:"بطاقة شخصية",AboutMe:"نبذة عني",Avatar:"الصورة الشخصية",SocialLinks:"روابط التواصل",Biography:"السيرة التعريفية",PersonalInformation:"معلومات شخصية",Image:"صورة",ImageBanner:"صورة عريضة",Gallery:"معرض الصور (مميز)",VideoGallery:"معرض الفيديو (مميز)",MusicPlayer:"مشغل الموسيقى (مميز)",Clock:"الساعة",Countdown:"العد التنازلي",Statistics:"الإحصائيات (مميز)",InformationCard:"بطاقة معلومات",CustomText:"نص",Divider:"فاصل",Spacer:"مسافة",Buttons:"أزرار",Cards:"بطاقات",Containers:"حاويات (مميز)",BackgroundSections:"أقسام الخلفية (مميز)",ColorBlocks:"كتل لونية"};
-let pages=[], channels=[], templates=[], media=[], currentPage=null, documentState=null, showBlockPicker=false;
-const showError = message => { root.innerHTML = '<div class="notice error">' + esc(message) + '</div><button class="btn" type="button" data-action="retry">إعادة المحاولة</button>'; };
-const notice = (message, kind="success") => { const el=document.querySelector("#editorNotice"); if(el){el.hidden=false;el.className="notice "+kind;el.textContent=message;} };
-function widgetDefaults(type) {
-  const properties = {};
-  if (["CustomText","Biography","AboutMe"].includes(type)) Object.assign(properties,{text:"اكتب شيئاً عن قناتك..."});
-  if (type==="ProfileCard") Object.assign(properties,{name:"اسمك",bio:"نبذة قصيرة"});
-  if (type==="InformationCard"||type==="Cards") Object.assign(properties,{title:"عنوان البطاقة",text:"أضف وصفاً مختصراً"});
-  if (["Image","ImageBanner","Avatar"].includes(type)) Object.assign(properties,{alt:"اكتب وصفاً للصورة",url:""});
-  if (type==="SocialLinks"||type==="Buttons") Object.assign(properties,{items:[{label:"Instagram",url:"https://instagram.com/"}]});
-  if (type==="Countdown") Object.assign(properties,{title:"قريباً",date:"2027-01-01T00:00"});
-  return {id:uid(),type,properties};
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+const $=s=>document.querySelector(s),root=$("#app"),conn=$("#connection");
+const openTg=u=>tg?.initData?tg.openTelegramLink(u):window.open(u,"_blank","noopener");
+const BOT="https://t.me/MyChannelIDBot",CH="https://t.me/rnd0msh1t";
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const hex=v=>/^#[0-9a-f]{6}$/i.test(v)?v:"";
+const num=(v,a,b,d)=>v===""||v==null||isNaN(v)?d:Math.min(b,Math.max(a,+v));
+const https=u=>/^https:\/\//i.test(u||"")?u:"";
+const lines=v=>String(v||"").split("\n").map(x=>x.trim()).filter(Boolean);
+async function api(path,method="GET",body){
+  const r=await fetch(path,{method,body:body&&JSON.stringify(body),headers:{"content-type":"application/json","x-telegram-init-data":tg?.initData||""},signal:AbortSignal.timeout?.(15000)});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"فشل الطلب");return d;
 }
-function widgetCard(w,index) {
-  const p=w.properties||{};
-  const fields = ["CustomText","Biography","AboutMe"].includes(w.type)
-    ? '<label>نص<textarea data-prop="text">'+esc(p.text||p.content||"")+'</textarea></label>'
-    : w.type==="ProfileCard" ? '<label>الاسم<input data-prop="name" value="'+esc(p.name||"")+'"></label><label>نبذة<textarea data-prop="bio">'+esc(p.bio||"")+'</textarea></label>'
-    : ["InformationCard","Cards"].includes(w.type) ? '<label>العنوان<input data-prop="title" value="'+esc(p.title||"")+'"></label><label>الوصف<textarea data-prop="text">'+esc(p.text||p.description||"")+'</textarea></label>'
-    : ["Image","ImageBanner","Avatar"].includes(w.type) ? '<label>مصدر الصورة<select data-prop="mediaId"><option value="">اختر من مكتبة الوسائط…</option>'+media.filter(m=>m.media_type==="photo").map(m=>'<option value="'+esc(m.id)+'" '+(p.mediaId===m.id?"selected":"")+'>'+esc(m.file_name||"Photo · "+m.id.slice(0,8))+'</option>').join("")+'</select></label><label>أو رابط صورة HTTPS<input data-prop="url" value="'+esc(p.url||"")+'" placeholder="https://…"></label><label>النص البديل<input data-prop="alt" value="'+esc(p.alt||"")+'"></label>'
-    : w.type==="MusicPlayer" ? '<label>ملف صوتي<select data-prop="mediaId"><option value="">Choose audio…</option>'+media.filter(m=>["audio","voice"].includes(m.media_type)).map(m=>'<option value="'+esc(m.id)+'" '+(p.mediaId===m.id?"selected":"")+'>'+esc(m.title||m.file_name||m.id.slice(0,8))+'</option>').join("")+'</select></label><label>العنوان<input data-prop="title" value="'+esc(p.title||"")+'"></label>'
-    : w.type==="Countdown" ? '<label>العنوان<input data-prop="title" value="'+esc(p.title||"")+'"></label><label>التاريخ والوقت<input type="datetime-local" data-prop="date" value="'+esc(p.date||"")+'"></label>'
-    : w.type==="SocialLinks"||w.type==="Buttons" ? '<label>اسم الرابط<input data-prop="label" value="'+esc(p.items?.[0]?.label||"")+'"></label><label>رابط الوجهة<input data-prop="url" value="'+esc(p.items?.[0]?.url||"")+'"></label>'
-    : '<p class="muted small">هذا العنصر جاهز للإضافة إلى صفحتك.</p>';
-  return '<article class="editor-widget" draggable="true" data-widget="'+esc(w.id)+'"><div class="widget-head"><span class="drag">⠿</span><strong>'+esc(labels[w.type]||w.type)+'</strong><div class="widget-actions"><button class="icon-btn" data-action="up" data-index="'+index+'" '+(index===0?"disabled":"")+' aria-label="Move up">↑</button><button class="icon-btn" data-action="down" data-index="'+index+'" '+(index===documentState.widgets.length-1?"disabled":"")+' aria-label="Move down">↓</button><button class="icon-btn danger" data-action="remove" data-index="'+index+'" aria-label="Remove">×</button></div></div><div class="widget-fields">'+fields+'</div></article>';
+const F={bot:"يوزر بوت التواصل أو رابطه",label:"نص الزر",dim:"حجم الصورة",title:"العنوان",name:"الاسم",bio:"النبذة",text:"النص",url:"رابط HTTPS",urls:"الروابط (رابط بكل سطر)",links:"الأزرار (الاسم | الرابط، بكل سطر)",date:"التاريخ",height:"الارتفاع",mediaId:"من مكتبتك"};
+const T={ContactBot:["بوت التواصل","bot label"],ChannelPhoto:["صورة القناة","dim"],ChannelMembers:["عدد المشتركين",""],ProfileCard:["بطاقة شخصية","mediaId url name bio"],Avatar:["صورة شخصية","mediaId url"],AboutMe:["نبذة عني","title text"],Biography:["سيرة","title text"],CustomText:["نص","text"],PersonalInformation:["معلومات","title text"],InformationCard:["بطاقة معلومات","title text"],Cards:["بطاقة","title text"],Image:["صورة","mediaId url"],ImageBanner:["بانر","mediaId url"],SocialLinks:["روابط التواصل","links"],Buttons:["أزرار","links"],Clock:["ساعة","title"],Countdown:["عد تنازلي","title date"],ColorBlocks:["كتلة لونية","text"],Divider:["فاصل",""],Spacer:["مسافة","height"],Gallery:["معرض صور","urls",1],VideoGallery:["معرض فيديو","urls",1],MusicPlayer:["موسيقى","mediaId title",1],Statistics:["إحصائيات","title text",1],Containers:["حاوية","title text",1],BackgroundSections:["قسم بخلفية","title text",1]};
+let pages=[],channels=[],media=[],user={},page,doc,sel=null,undo=[],chan={},move=false,drag=null;
+
+function inner(w,edit){
+  const p=w.properties||{},t=w.type,h=p.title?`<h3>${esc(p.title)}</h3>`:"";
+  const pic=c=>{if(p.mediaId&&edit)return "<p>🖼 صورة من مكتبتك (تظهر بعد النشر)</p>";const u=p.mediaId?"/media/"+p.mediaId:https(p.url);return u?`<img class="${c}" src="${esc(u)}" alt="">`:edit?"<p>🖼 اختر صورة</p>":""};
+  if(t==="ChannelPhoto"){const d=num(p.dim,48,240,110),z=`width:${d}px;height:${d}px`;return chan.photoUrl?`<img class="av" style="${z}" src="${esc(chan.photoUrl)}" alt="">`:`<div class="av ph" style="${z}">📢</div>`}
+  if(t==="ChannelMembers")return `<h3>${chan.members==null?"—":Number(chan.members).toLocaleString("en-US")}</h3><p>مشترك</p>`;
+  if(t==="ContactBot"){const m=String(p.bot||"").trim().match(/^(?:https?:\/\/)?(?:t\.me\/|@)?([a-z]\w{3,31})\/?(\?start=[\w-]+)?$/i);return m?`<a class="link" target="_blank" rel="noopener" href="https://t.me/${m[1]}${m[2]||""}">${esc(p.label||"تواصل ويانه")}</a>`:edit?"<p>🤖 اكتب يوزر بوت التواصل</p>":""}
+  if(t==="Avatar")return pic("av");
+  if(t==="Image"||t==="ImageBanner")return pic("");
+  if(t==="ProfileCard")return pic("av")+`<h3>${esc(p.name)}</h3><p>${esc(p.bio)}</p>`;
+  if(t==="SocialLinks"||t==="Buttons")return (p.items||[]).map(x=>`<a class="link" target="_blank" rel="noopener" href="${esc(https(x.url)||"#")}">${esc(x.label)}</a>`).join("");
+  if(t==="Gallery")return lines(p.urls).filter(https).map(u=>`<img src="${esc(u)}" alt="">`).join("");
+  if(t==="VideoGallery")return lines(p.urls).filter(https).map(u=>`<video controls src="${esc(u)}"></video>`).join("");
+  if(t==="MusicPlayer")return h+(p.mediaId?`<audio controls preload="none" src="/media/${esc(p.mediaId)}"></audio>`:"<p>🎵</p>");
+  if(t==="Clock")return h+"<h3 data-clock></h3>";
+  if(t==="Countdown")return h+`<h3 data-cd="${esc(p.date)}"></h3>`;
+  if(t==="Divider")return "<hr>";
+  if(t==="Spacer")return `<div style="height:${num(p.height,4,200,30)}px"></div>`;
+  return h+`<p>${esc(p.text||p.content)}</p>`;
 }
-function editorMarkup() {
-  const d=documentState, t=d.theme||{};
-  return '<div class="editor-top"><button class="btn secondary" data-action="back">← القنوات</button><span class="pill">مساحة القناة</span></div><section class="hero compact"><p class="eyebrow">استوديو القناة</p><h1>'+esc(currentPage.title)+'</h1><p class="muted">خصص هوية قناتك ورتّب محتواها بالطريقة اللي تناسبك.</p></section><section class="design-panel"><div class="section-head"><div><h2>هوية المساحة</h2><p>غيّر الألوان والخط والتقسيم.</p></div></div><div class="design-grid"><label>اللون الرئيسي<input id="accent" type="color" value="'+esc(t.accent||"#b79a68")+'"></label><label>لون الخلفية<input id="surface" type="color" value="'+esc(t.surface||"#191e25")+'"></label><label>الخط<select id="font"><option value="Cairo" '+(t.font==="Cairo"?"selected":"")+'>Cairo</option><option value="Tajawal" '+(t.font==="Tajawal"?"selected":"")+'>Tajawal</option><option value="Amiri" '+(t.font==="Amiri"?"selected":"")+'>Amiri</option></select></label><label>تقسيم المحتوى<select id="layout"><option value="single" '+(t.layout!=="cards"?"selected":"")+'>عمود واحد</option><option value="cards" '+(t.layout==="cards"?"selected":"")+'>بطاقات</option></select></label></div></section><div class="editor-toolbar"><div><h2>محتوى القناة</h2><p class="muted small">أضف الأقسام ورتبها.</p></div><button class="btn" data-action="add">＋ إضافة قسم</button></div><div id="widgetList">'+(d.widgets.length?d.widgets.map(widgetCard).join(""):'<div class="empty"><strong>المساحة فارغة حالياً</strong><p>ابدأ بإضافة أول قسم لقناتك.</p></div>')+'</div><div id="editorNotice" class="notice" hidden></div><div class="sticky-actions"><button class="btn secondary" data-action="save">حفظ التغييرات</button><button class="btn" data-action="publish">طلب النشر</button></div>';
+function view(d,edit){
+  const t=d.theme||{},r=num(t.radius,0,40,18);
+  const blocks=d.widgets.map(w=>{const s=w.style||{},bare=["Spacer","Divider","ChannelPhoto"].includes(w.type);
+    return `<div class="w${w.id===sel?" sel":""}" data-id="${esc(w.id)}" style="${bare?"border:0;":""}width:${num(s.w,30,100,100)}%;justify-self:center;left:${num(s.x,-100,100,0)}cqw;top:${num(s.y,-3000,3000,0)}px;border-radius:${num(s.radius,0,40,r)}px;background:${hex(s.bg)||(bare?"transparent":hex(t.card)||"#ffffff0d")};color:${hex(s.color)||"inherit"};font-size:${num(s.size,10,36,15)}px;text-align:${["right","center","left"].includes(s.align)?s.align:"center"};padding:${num(s.pad,0,48,16)}px">${inner(w,edit)}</div>`}).join("");
+  return `<div class="page ${t.layout==="cards"?"cards":""} ${edit?"edit":""} ${edit&&move?"move":""}" style="background:${hex(t.surface)||"#151925"};color:${hex(t.text)||"#eef0f7"};font-family:${["Cairo","Tajawal","Amiri"].includes(t.font)?t.font:"Cairo"};gap:${num(t.gap,0,40,12)}px;--pa:${hex(t.accent)||"#7c6cff"}">${blocks||"<p>المساحة فارغة</p>"}</div>`;
 }
-function renderEditor() { root.innerHTML=editorMarkup(); if(showBlockPicker){const picker=document.createElement("section");picker.className="create-panel";picker.innerHTML="<h2>اختار العنصر</h2><div class=\"grid\">"+allTypes.map(t=>"<button class=\"btn secondary\" data-type=\""+esc(t)+"\">"+esc(labels[t]||t)+"</button>").join("")+"</div><button class=\"btn secondary\" data-action=\"cancel-add\">إلغاء</button>";root.querySelector("#widgetList").before(picker);}}
-async function openEditor(id) {
-  const result=await api("/api/pages/"+encodeURIComponent(id));
-  currentPage=result.page;
-  documentState=result.page.document||{schemaVersion:1,theme:{mode:"light",accent:"#5267d8"},widgets:[]};
-  if(!Array.isArray(documentState.widgets)) documentState.widgets=[];
-  renderEditor();
+setInterval(()=>{document.querySelectorAll("[data-clock]").forEach(e=>e.textContent=new Date().toLocaleTimeString("ar-IQ"));
+  document.querySelectorAll("[data-cd]").forEach(e=>{const s=Math.max(0,(new Date(e.dataset.cd)-Date.now())/1000|0)||0;e.textContent=`${s/86400|0} يوم ${(s/3600|0)%24} ساعة ${(s/60|0)%60} دقيقة ${s%60} ثانية`})},1000);
+
+const btn=(a,l,c="")=>`<button class="btn ${c}" data-a="${a}">${l}</button>`;
+const snap=()=>{undo.push(JSON.stringify(doc));if(undo.length>30)undo.shift();tg?.enableClosingConfirmation?.()};
+const draw=()=>{$("#view").innerHTML=view(doc,true)};
+function editor(){
+  sel=null;move=false;chan=channels.find(c=>c.id===page.channel_id)||{};
+  root.innerHTML=`<div class="row">${btn("home","← القنوات","alt")}<b>${esc(page.title)}</b></div><p class="muted">اضغط على أي عنصر حتى تعدّله</p><div id="view"></div><div class="bar">${btn("add","＋ إضافة")}${btn("move","✥ تحريك","alt")}${btn("theme","🎨 الصفحة","alt")}${btn("undo","↶ تراجع","alt")}${btn("save","حفظ","alt")}${btn("publish","نشر")}</div><div id="sheet"></div>`;
+  draw();
 }
-function renderDashboard() {
-  root.innerHTML='<section class="hero"><p class="eyebrow">CHANNEL ID · STUDIO</p><h1>قنواتك،<br><em>بهويتك.</em></h1><p class="muted">اختار قناة حتى تدير مساحتها وتخصص شكلها.</p></section><div class="section-head"><div><h2>القنوات المرتبطة</h2><p>'+channels.length+' قناة مرتبطة بحسابك</p></div><span class="pill">قنواتي</span></div><div class="channel-list">'+(channels.length?channels.map(c=>'<button class="channel-card" data-channel="'+esc(c.id)+'"><span class="channel-avatar">'+(c.photoUrl?'<img src="'+esc(c.photoUrl)+'" alt="">':esc((c.title||"C").trim().slice(0,1).toUpperCase()))+'</span><span class="channel-info"><strong>'+esc(c.title)+'</strong><small>'+(c.username?'@'+esc(c.username)+' · ':'')+(c.members==null?'عدد المشتركين غير متاح':Number(c.members).toLocaleString("en-US")+' مشترك')+'</small><small class="channel-state">'+(pages.some(p=>p.channel_id===c.id)?'مساحتك جاهزة · اضغط للتعديل':'جاهزة للتصميم · اضغط للبدء')+'</small></span><span class="channel-arrow">←</span></button>').join(""):'<div class="empty"><strong>ماكو قنوات مرتبطة بعد</strong><p>اربط قناتك من البوت، وراح تظهر هنا مباشرة.</p></div>')+'</div><div class="section-head"><div><h2>مكتبة الوسائط</h2><p>الصور والملفات اللي أرسلتها للبوت.</p></div></div><div class="grid">'+(media.length?media.slice(0,6).map(m=>'<div class="card"><strong>'+esc(m.file_name||m.title||m.media_type)+'</strong><p>'+esc(m.media_type)+' · '+Math.round((m.size_bytes||0)/1024)+' KB</p></div>').join(""):'<div class="empty"><strong>المكتبة فارغة</strong><p>أرسل صورك وملفاتك إلى البوت حتى تستخدمها في مساحة القناة.</p></div>')+'</div>';
+const sheet=h=>{$("#sheet").innerHTML=`<div class="row"><span></span>${btn("close","تم ✓")}</div>${h}`};
+function field(scope,k,label,type,val){
+  const a=`data-s="${scope}" data-k="${k}"`;
+  if(type==="area")return `<label>${label}<textarea ${a}>${esc(val)}</textarea></label>`;
+  if(Array.isArray(type))return `<label>${label}<select ${a}>${type.map(([v,n])=>`<option value="${esc(v)}" ${v===val?"selected":""}>${esc(n)}</option>`).join("")}</select></label>`;
+  return `<label>${label}<input type="${type}" ${a} value="${esc(val)}"></label>`;
 }
-async function openChannel(channelId) {
-  const channel=channels.find(c=>c.id===channelId);
-  if(!channel) throw new Error("القناة غير موجودة.");
-  const existing=pages.find(p=>p.channel_id===channelId);
-  if(existing){await openEditor(existing.id);return;}
-  const result=await api("/api/pages",{method:"POST",body:JSON.stringify({channelId,title:channel.title})});
-  await openEditor(result.page.id);
+function editWidget(){
+  const w=doc.widgets.find(x=>x.id===sel),p=w.properties||={},s=w.style||={};
+  const content=T[w.type][1].split(" ").filter(Boolean).map(k=>{
+    if(k==="links")return field("p",k,F[k],"area",(p.items||[]).map(x=>x.label+" | "+x.url).join("\n"));
+    if(k==="mediaId")return field("p",k,F[k],[["","بدون"],...media.filter(m=>(w.type==="MusicPlayer"?["audio","voice"]:["photo"]).includes(m.media_type)).map(m=>[m.id,m.title||m.file_name||m.id.slice(0,8)])],p[k]||"");
+    return field("p",k,F[k],["text","bio","urls"].includes(k)?"area":k==="date"?"datetime-local":k==="height"||k==="dim"?"number":"text",p[k]??"");
+  }).join("");
+  sheet(`<b>${T[w.type][0]}</b>${content}<div class="two">${field("s","color","لون النص","color",s.color||"#eef0f7")}${field("s","bg","لون الخلفية","color",s.bg||"#222838")}${field("s","size","حجم الخط","range",s.size||15).replace("<input","<input min=10 max=36")}${field("s","radius","تدوير الحواف","range",s.radius??18).replace("<input","<input min=0 max=40")}${field("s","pad","الحشوة","range",s.pad??16).replace("<input","<input min=0 max=48")}${field("s","w","العرض %","range",s.w??100).replace("<input","<input min=30 max=100")}${field("s","align","المحاذاة",[["center","وسط"],["right","يمين"],["left","يسار"]],s.align||"center")}</div>${btn("up","↑","alt")} ${btn("down","↓","alt")} ${btn("copy","نسخ","alt")} ${btn("reset","إعادة الضبط","alt")} ${btn("del","حذف","alt")}`);
 }
-async function loadDashboard() {
-  if(!tg?.initData){connection.textContent="افتحه من تيليغرام";root.innerHTML='<section class="hero"><p class="eyebrow">تطبيق تيليغرام المصغّر</p><h1>Your channel.<br><em>Your space.</em></h1><p class="muted">Open this page from the CHANNEL ID bot to manage your pages.</p></section><div class="empty"><strong>تحتاج جلسة تيليغرام</strong><p>لوحة التحكم تعمل من داخل تيليغرام.</p></div>';return;}
-  connection.textContent="التحقق من الجلسة…";
-  await api("/api/auth/telegram",{method:"POST",body:"{}"});
-  connection.textContent="تحميل المساحات…";
-  const results=await Promise.all([api("/api/pages"),api("/api/channels"),api("/api/media")]);
-  connection.textContent="متصل";
-  pages=results[0].pages||[];channels=results[1].channels||[];media=results[2].media||[];
-  renderDashboard();
+function editTheme(){
+  const t=doc.theme||={};
+  sheet(`<div class="two">${[["accent","لون الأزرار","#7c6cff"],["surface","خلفية الصفحة","#151925"],["text","لون النص","#eef0f7"],["card","لون البطاقات","#222838"]].map(([k,l,d])=>field("t",k,l,"color",t[k]||d)).join("")}${field("t","font","الخط",[["Cairo","Cairo"],["Tajawal","Tajawal"],["Amiri","Amiri"]],t.font)}${field("t","layout","التقسيم",[["single","عمود"],["cards","عمودين"]],t.layout)}${field("t","radius","تدوير الحواف","number",t.radius??18)}${field("t","gap","المسافة بين العناصر","number",t.gap??12)}</div>`);
 }
-function collectDocument() {
-  const widgets=[...documentState.widgets];
-  document.querySelectorAll(".editor-widget").forEach(card=>{
-    const w=widgets.find(x=>x.id===card.dataset.widget); if(!w)return;
-    w.properties=w.properties||{};
-    card.querySelectorAll("[data-prop]").forEach(input=>{
-      const key=input.dataset.prop;
-      if(key==="label"||key==="url" && (w.type==="SocialLinks"||w.type==="Buttons")) {
-        const item=w.properties.items?.[0]||{}; item[key]=input.value; w.properties.items=[item];
-      } else w.properties[key]=input.value;
-    });
-  });
-  documentState.theme={...(documentState.theme||{}),accent:document.querySelector("#accent")?.value||"#b79a68",surface:document.querySelector("#surface")?.value||"#191e25",font:document.querySelector("#font")?.value||"Cairo",layout:document.querySelector("#layout")?.value||"single"};
-  return {schemaVersion:1,theme:documentState.theme,widgets};
+const save=()=>api(`/api/pages/${page.id}/draft`,"PUT",{document:doc});
+async function open(id){page=(await api("/api/pages/"+id)).page;doc=page.document;doc.widgets||=[];if(!doc.seeded){doc.widgets.unshift(...["ChannelPhoto","ChannelMembers"].filter(t=>!doc.widgets.some(w=>w.type===t)).map(type=>({id:crypto.randomUUID(),type,properties:{},style:{w:60}})));doc.seeded=true}undo=[];editor()}
+async function home(){
+  [{pages},{channels},{media}]=await Promise.all(["pages","channels","media"].map(x=>api("/api/"+x)));
+  root.innerHTML=`<h2>قنواتك</h2>`+channels.map(c=>`<button class="item" data-c="${esc(c.id)}">${c.photoUrl?`<img src="${esc(c.photoUrl)}" alt="">`:"📢"}<span><b>${esc(c.title)}</b><br><span class="muted">${c.members??"—"} مشترك</span></span></button>`).join("")+`<p class="muted">ملفات مكتبتك: ${media.length}</p>${btn("bot","＋ ربط قناة من البوت")}`;
 }
-async function saveDraft() {
-  documentState=collectDocument();
-  await api("/api/pages/"+currentPage.id+"/draft",{method:"PUT",body:JSON.stringify({document:documentState})});
-  notice("تم حفظ المسودة بنجاح.");
+async function start(){
+  try{
+    const sp=tg?.initDataUnsafe?.start_param;
+    if(sp){const {page:pg}=await api("/api/public/"+encodeURIComponent(sp));pg.document.widgets||=[];chan=pg.channel||{};root.innerHTML=`<h2>${esc(pg.title)}</h2>`+view(pg.document);conn.textContent="";return}
+    if(!tg?.initData){root.innerHTML=`<p>افتح التطبيق من داخل البوت</p>${btn("bot","فتح البوت")}`;conn.textContent="";return}
+    user=(await api("/api/auth/telegram","POST",{})).user;conn.textContent="متصل";await home();
+  }catch(e){
+    conn.textContent="";
+    root.innerHTML=e.message.includes("اشترك")?`<h2>اشترك حتى تكمل 🔒</h2>${btn("join","الاشتراك بالقناة")} ${btn("retry","تحققت من الاشتراك","alt")}`:`<p>${esc(e.message)}</p>${btn("retry","إعادة المحاولة")}`;
+  }
 }
+root.addEventListener("input",e=>{
+  const {s,k}=e.target.dataset;if(!s)return;const v=e.target.value,w=doc.widgets.find(x=>x.id===sel);
+  if(s==="t")doc.theme[k]=v;else if(s==="s")w.style[k]=v;
+  else if(k==="links")w.properties.items=lines(v).map(l=>{const [label,...u]=l.split("|");return {label:label.trim(),url:u.join("|").trim()}});
+  else w.properties[k]=v;
+  draw();
+});
+root.addEventListener("focusin",e=>{if(e.target.dataset.s)snap()});
 root.addEventListener("click",async e=>{
-  const pageButton=e.target.closest("[data-page]");
-  if(pageButton){try{await openEditor(pageButton.dataset.page);}catch(err){showError(err.message);}return;}
-  const typeButton=e.target.closest("[data-type]"); if(typeButton){documentState.widgets.push(widgetDefaults(typeButton.dataset.type));showBlockPicker=false;renderEditor();return;}
-  const button=e.target.closest("[data-action]"); if(!button || button.disabled)return;
-  const action=button.dataset.action;
-  try {
-    if(action==="back"||action==="retry"){connection.textContent="جارٍ إعادة الاتصال…";await loadDashboard();}
-    if(action==="create"){
-      const channelId=document.querySelector("#newChannel")?.value,title=document.querySelector("#newTitle")?.value.trim();
-      if(!channelId)throw new Error("اختر قناة أولاً.");
-      const result=await api("/api/pages",{method:"POST",body:JSON.stringify({channelId,title:channels.find(c=>c.id===channelId)?.title||"قناتي"})});
-      await openEditor(result.page.id);
+  const l=e.target.closest("a.link");if(l&&!$("#sheet")&&l.href.startsWith("https://t.me/")){e.preventDefault();return openTg(l.href)}
+  const el=e.target.closest("[data-a],[data-c],[data-t],[data-id]");if(!el)return;
+  const {a,c,t,id}=el.dataset;
+  try{
+    if(c){const x=pages.find(p=>p.channel_id===c);return await open(x?x.id:(await api("/api/pages","POST",{channelId:c,title:channels.find(q=>q.id===c).title.slice(0,100)})).page.id)}
+    if(t){if(T[t][2]&&!user.premium)return tg.showAlert("هذا العنصر للمشتركين المميزين ⭐");snap();sel=crypto.randomUUID();doc.widgets.push({id:sel,type:t,properties:{title:"",text:"اكتب هنا",name:"اسمك",label:"تواصل ويانه",bot:"",items:[{label:"قناتي",url:"https://t.me/"+(chan.username||"")}]},style:t==="ContactBot"?{w:70}:{}});draw();return editWidget()}
+    if(id){if(!$("#sheet")||move)return;e.preventDefault();sel=id;draw();return editWidget()}
+    const i=doc?.widgets.findIndex(w=>w.id===sel);
+    if(a==="bot")openTg(BOT);
+    if(a==="join")openTg(CH);
+    if(a==="retry")await start();
+    if(a==="home"){await save();await home()}
+    if(a==="move"){move=!move;sel=null;$("#sheet").innerHTML="";el.textContent=move?"✓ تم":"✥ تحريك";draw()}
+    if(a==="add"){sel=null;sheet(Object.entries(T).map(([k,v])=>`<button class="btn alt" data-t="${k}">${v[0]}${v[2]&&!user.premium?" 🔒":""}</button>`).join(" "))}
+    if(a==="theme"){snap();editTheme()}
+    if(a==="close"){sel=null;$("#sheet").innerHTML="";draw()}
+    if(a==="undo"&&undo.length){doc=JSON.parse(undo.pop());sel=null;$("#sheet").innerHTML="";draw()}
+    if(["up","down","copy","del","reset"].includes(a)){
+      snap();const W=doc.widgets,j=a==="up"?i-1:i+1;
+      if((a==="up"||a==="down")&&W[j])[W[i],W[j]]=[W[j],W[i]];
+      if(a==="copy")W.splice(j,0,{...structuredClone(W[i]),id:crypto.randomUUID()});
+      if(a==="reset")W[i].style={};
+      if(a==="del"){W.splice(i,1);sel=null;$("#sheet").innerHTML=""}
+      draw();
     }
-    if(action==="add"){showBlockPicker=true;renderEditor();}
-    if(action==="cancel-add"){showBlockPicker=false;renderEditor();}
-    if(action==="remove"){documentState.widgets.splice(Number(button.dataset.index),1);renderEditor();}
-    if(action==="up"||action==="down"){
-      const i=Number(button.dataset.index),j=action==="up"?i-1:i+1;
-      [documentState.widgets[i],documentState.widgets[j]]=[documentState.widgets[j],documentState.widgets[i]];renderEditor();
-    }
-    if(action==="save"){button.disabled=true;button.textContent="جارٍ الحفظ…";await saveDraft();button.disabled=false;button.textContent="حفظ المسودة";}
-    if(action==="publish"){await saveDraft();await api("/api/pages/"+currentPage.id+"/publish-request",{method:"POST",body:"{}"});notice("تم إرسال طلب النشر. لازم توافق عليه من محادثة البوت.","success");}
-  } catch(err){notice(err.message||"تعذّر تنفيذ العملية. حاول مرة ثانية.","error");if(button){button.disabled=false;if(action==="save")button.textContent="حفظ المسودة";}}
+    if(a==="save"){await save();tg.disableClosingConfirmation?.();tg.showAlert("تم الحفظ ✓")}
+    if(a==="publish"){await save();await api(`/api/pages/${page.id}/publish-request`,"POST",{});tg.showAlert("وافق على النشر من محادثة البوت")}
+  }catch(err){tg?.showAlert?tg.showAlert(err.message):alert(err.message)}
 });
-root.addEventListener("dragstart",e=>{const card=e.target.closest(".editor-widget");if(card){e.dataTransfer.setData("text/plain",card.dataset.widget);e.dataTransfer.effectAllowed="move";}});
-root.addEventListener("dragover",e=>{if(e.target.closest(".editor-widget"))e.preventDefault();});
-root.addEventListener("drop",e=>{
-  const target=e.target.closest(".editor-widget"),sourceId=e.dataTransfer.getData("text/plain");if(!target||!sourceId)return;e.preventDefault();
-  const from=documentState.widgets.findIndex(w=>w.id===sourceId),to=documentState.widgets.findIndex(w=>w.id===target.dataset.widget);if(from<0||to<0||from===to)return;
-  const [moved]=documentState.widgets.splice(from,1);documentState.widgets.splice(to,0,moved);renderEditor();
+root.addEventListener("pointerdown",e=>{
+  const b=move&&e.target.closest(".move .w");if(!b)return;
+  const s=doc.widgets.find(x=>x.id===b.dataset.id).style||={},P=b.parentElement.getBoundingClientRect(),R=b.getBoundingClientRect();
+  drag={b,s,X:e.clientX,Y:e.clientY,x:+s.x||0,y:+s.y||0,pw:b.parentElement.clientWidth-36,l:P.left-R.left,r:P.right-R.right,u:P.top-R.top,d:P.bottom-R.bottom};
+  b.setPointerCapture(e.pointerId);
 });
-(async()=>{
- try{
-  const start=tg?.initDataUnsafe?.start_param;
-  if(start){const data=await api("/api/public/"+encodeURIComponent(start));connection.textContent="صفحة عامة";const page=data.page;const html=(page.document.widgets||[]).map(w=>{const p=w.properties||{};if(["CustomText","Biography","AboutMe"].includes(w.type))return '<div class="widget"><p>'+esc(p.text||p.content||"")+'</p></div>';if(w.type==="ProfileCard")return '<div class="widget"><h2>'+esc(p.name||page.title)+'</h2><p>'+esc(p.bio||"")+'</p></div>';if(["Image","ImageBanner","Avatar"].includes(w.type))return p.mediaId?'<div class="widget"><img loading="lazy" src="/media/'+esc(p.mediaId)+'" alt="'+esc(p.alt||"")+'"></div>':/^https:\/\//i.test(p.url||"")?'<div class="widget"><img loading="lazy" src="'+esc(p.url)+'" alt="'+esc(p.alt||"")+'"></div>':"";if(w.type==="MusicPlayer"&&p.mediaId)return '<div class="widget"><audio controls preload="none" src="/media/'+esc(p.mediaId)+'"></audio><p>'+esc(p.title||"Audio")+'</p></div>';if(w.type==="Divider")return "<hr>";if(["InformationCard","Cards"].includes(w.type))return '<div class="widget"><h3>'+esc(p.title||"")+'</h3><p>'+esc(p.text||"")+'</p></div>';if(w.type==="SocialLinks"||w.type==="Buttons")return (p.items||[]).map(x=>/^https:\/\//i.test(x.url||"")?'<p><a rel="noopener" target="_blank" href="'+esc(x.url)+'">'+esc(x.label||"فتح الرابط")+'</a></p>':"").join("");return "";}).join("");
-  const theme=page.document.theme||{};const accent=/^#[0-9a-f]{6}$/i.test(theme.accent||"")?theme.accent:"#b79a68";const surface=/^#[0-9a-f]{6}$/i.test(theme.surface||"")?theme.surface:"#191e25";const font=["Cairo","Tajawal","Amiri"].includes(theme.font)?theme.font:"Cairo";const layout=theme.layout==="cards"?"cards":"single";root.innerHTML='<section class="section-head"><div><p>CHANNEL SPACE</p><h2>'+esc(page.title)+'</h2></div></section><div class="preview public-preview '+layout+'" style="--page-accent:'+accent+';--page-surface:'+surface+';--page-font:'+font+'"><h2>'+esc(page.title)+'</h2><div class="public-widgets">'+(html||'<p>هذه المساحة قيد التجهيز.</p>')+'</div></div>';
-  }else await loadDashboard();
- }catch(err){connection.textContent="Unavailable";if(String(err.message).includes("اشترك")){root.innerHTML='<section class="hero"><p class="eyebrow">CHANNEL ID</p><h1>خطوة واحدة وتبدأ</h1><p class="muted">اشترك بقناتنا الرسمية حتى تقدر تستخدم التطبيق.</p><a class="btn primary" href="https://t.me/rnd0msh1t" target="_blank" rel="noopener">الاشتراك بالقناة</a><p class="small muted">بعد الاشتراك، ارجع إلى البوت واضغط «تحققت من الاشتراك» ثم افتح التطبيق من جديد.</p></section>';}else showError(err.message);}
-})();
+const clamp=(v,a,b)=>Math.min(Math.max(b,0),Math.max(Math.min(a,0),v));
+root.addEventListener("pointermove",e=>{
+  if(!drag)return;const {b,s}=drag;if(!drag.moved){snap();drag.moved=true}
+  s.x=+(drag.x+clamp(e.clientX-drag.X,drag.l,drag.r)/drag.pw*100).toFixed(2);s.y=Math.round(drag.y+clamp(e.clientY-drag.Y,drag.u,drag.d));
+  b.style.left=s.x+"cqw";b.style.top=s.y+"px";
+});
+["pointerup","pointercancel"].forEach(n=>root.addEventListener(n,()=>drag=null));
+$("#made").onclick=e=>{e.preventDefault();openTg(BOT)};
+start();
