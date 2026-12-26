@@ -18,4 +18,3 @@ run_worker_first = true
 [vars]
 ADMIN_ID = "1739615519"
 APP_SHORT_NAME = "channelid"
-REQUIRED_CHANNEL = "@rnd0msh1t"
