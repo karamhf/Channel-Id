@@ -70,3 +70,37 @@ footer span{padding:0 6px;color:var(--gold)}
 button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
 button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media(max-width:480px){.shell{padding:12px 13px 25px}.grid{grid-template-columns:1fr}.hero{padding-top:28px}.section-head{margin-top:22px}.sticky-actions{bottom:5px}}
+
+/* Classic dark theme */
+:root{color-scheme:dark;--bg:#101318;--panel:#191e25;--panel2:#222933;--text:#e7e2d8;--muted:#a5a39c;--line:#343b45;--accent:#263b52;--gold:#b79a68;--danger:#d17b78}
+html,body{background:var(--bg);color:var(--text)}
+body{font-family:'Cairo',sans-serif}
+.topbar{border-color:#343b45}
+.brand{color:#e7e2d8}
+.brand-mark{background:#202d3c;border-color:#9f875e;color:#e8dfce}
+.connection{background:#1d2b25;border-color:#3c5947;color:#b9d4bf}
+.hero h1,.section-head h2,.create-panel h2,.card h3,.preview h2{color:#e4dccb}
+.eyebrow{color:#b79a68}
+.muted{color:#aaa9a2}
+.card,.loading-card,.empty,.create-panel,.editor-widget{background:#191e25;border-color:#343b45;box-shadow:0 3px 12px #0003}
+.btn{background:#b09260;border-color:#b09260;color:#111820}
+.btn.secondary{background:#202731;border-color:#59616c;color:#e4dccb}
+.btn:disabled{opacity:.4}
+.page-card{color:var(--text)}
+.page-card small,.card p,.section-head p{color:#a5a39c}
+.notice{background:#302a20;border-color:#65553a;color:#e1c895}
+.notice.success{background:#1d2b25;border-color:#3c5947;color:#c3ddc5}
+.notice.error{background:#302020;border-color:#694343;color:#efb8b5}
+.preview{background:#191e25;color:#e7e2d8;border-color:#343b45}
+.widget{background:#202731;border-color:#39424d}
+.widget a{color:#d1b47d}
+label{color:#c2bfb6}
+input,select,textarea{background:#12171d;border-color:#424b57;color:#e7e2d8}
+input::placeholder,textarea::placeholder{color:#777d84}
+input:focus,select:focus,textarea:focus{outline-color:#b79a68}
+.icon-btn{background:#252d37;border-color:#454e59;color:#e4dccb}
+.icon-btn.danger{color:#e29a96}
+.sticky-actions{background:#151a20f2;border-color:#343b45}
+footer{color:#85847e}
+footer span{color:#b79a68}
+.empty strong{color:#e4dccb}
