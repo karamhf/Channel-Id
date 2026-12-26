@@ -61,7 +61,7 @@ function field(scope,k,label,type,val){
 function editWidget(){
   const w=doc.widgets.find(x=>x.id===sel),p=w.properties||={},s=w.style||={};
   const content=T[w.type][1].split(" ").filter(Boolean).map(k=>{
-    if(k==="links")return field("p",k,F[k],"area",(p.items||[]).map(x=>x.label+" | "+x.url).join("\n"));
+    const typ=k==="frame"?(w.type==="ChannelPhoto"?[["circle","دائري"],["rounded","مستدير"],["square","مربع"]]:[["card","بطاقة"],["pill","كبسولة"],["square","مربع"]]):k==="borderColor"?"color":k==="border"||k==="height"||k==="dim"?"number":["text","bio","urls"].includes(k)?"area":k==="date"?"datetime-local":"text"; return field("p",k,F[k]||({frame:"شكل الإطار",border:"سماكة الإطار",borderColor:"لون الإطار"}[k]||k),typ,p[k]??(k==="frame"?(w.type==="ChannelPhoto"?"circle":"card"):k==="border"?2:k==="borderColor"?"#7c6cff":""));
     if(k==="mediaId")return field("p",k,F[k],[["","بدون"],...media.filter(m=>(w.type==="MusicPlayer"?["audio","voice"]:["photo"]).includes(m.media_type)).map(m=>[m.id,m.title||m.file_name||m.id.slice(0,8)])],p[k]||"");
     return field("p",k,F[k],["text","bio","urls"].includes(k)?"area":k==="date"?"datetime-local":k==="height"||k==="dim"?"number":"text",p[k]??"");
   }).join("");
@@ -110,7 +110,7 @@ root.addEventListener("click",async e=>{
     if(a==="retry")await start();
     if(a==="home"){await save();await home()}
     if(a==="move"){move=!move;sel=null;$("#sheet").innerHTML="";el.textContent=move?"✓ تم":"✥ تحريك";draw()}
-    if(a==="add"){sel=null;sheet(Object.entries(T).map(([k,v])=>`<button class="btn alt" data-t="${k}">${v[0]}${v[2]&&!user.premium?" 🔒":""}</button>`).join(" "))}
+    if(a==="add"){sel=null;sheet(`<div class="sheet-title"><b>أضف عنصراً</b><small>اختر مكوّناً للصفحة</small></div><div class="widget-picker">${Object.entries(T).map(([k,v])=>`<button class="widget-option" data-t="${k}"><span class="widget-icon">${v[3]||"◇"}</span><span>${v[0]}</span>${v[2]&&!user.premium?`<small>Premium</small>`:""}</button>`).join("")}</div>`)}
     if(a==="theme"){snap();editTheme()}
     if(a==="close"){sel=null;$("#sheet").innerHTML="";draw()}
     if(a==="undo"&&undo.length){doc=JSON.parse(undo.pop());sel=null;$("#sheet").innerHTML="";draw()}
