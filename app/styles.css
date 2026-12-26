@@ -104,3 +104,24 @@ input:focus,select:focus,textarea:focus{outline-color:#b79a68}
 footer{color:#85847e}
 footer span{color:#b79a68}
 .empty strong{color:#e4dccb}
+
+/* CHANNEL ID channel-first studio */
+.channel-list{display:grid;gap:12px}
+.channel-card{width:100%;display:flex;align-items:center;gap:14px;text-align:right;padding:15px;background:#191e25;border:1px solid #343b45;border-radius:9px;color:#e7e2d8;cursor:pointer;transition:border-color .15s,background .15s}
+.channel-card:active{background:#222a34}
+.channel-card:hover{border-color:#9e855b}
+.channel-avatar{width:62px;height:62px;flex:0 0 62px;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#26384b;border:1px solid #9e855b;color:#e7dcc8;font:700 26px 'Amiri',serif}
+.channel-avatar img{width:100%;height:100%;object-fit:cover}
+.channel-info{min-width:0;flex:1;display:grid;gap:4px}
+.channel-info strong{font:700 17px 'Amiri',serif;color:#f0e9dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.channel-info small{font-size:11px;color:#a5a39c}
+.channel-info .channel-state{color:#b79a68}
+.channel-arrow{font-size:21px;color:#b79a68}
+.design-panel{padding:16px;background:#191e25;border:1px solid #343b45;border-radius:9px;margin:12px 0 22px}
+.design-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.design-grid label{margin:0}
+.design-grid input,.design-grid select{min-height:42px}
+.editor-toolbar h2{font:700 22px 'Amiri',serif;color:#e4dccb;margin:0}
+.editor-toolbar p{margin:2px 0 0}
+.editor-toolbar{margin:22px 0 14px}
+@media(max-width:440px){.channel-card{padding:12px;gap:11px}.channel-avatar{width:54px;height:54px;flex-basis:54px}.design-grid{grid-template-columns:1fr 1fr}}
