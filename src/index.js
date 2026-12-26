@@ -408,8 +408,28 @@ export default {
       if (request.method === "GET" && path === "/api/channels") {
         const auth = await authenticated(request,env);
         if (auth.error) return fail(auth.error,auth.status);
-        const result = await env.DB.prepare("SELECT c.id,c.title,c.username,cm.role FROM channels c JOIN channel_managers cm ON cm.channel_id=c.id WHERE cm.user_id=? AND c.status='active' ORDER BY c.title").bind(auth.user.id).all();
-        return json({channels:result.results||[]});
+        const result = await env.DB.prepare("SELECT c.id,c.telegram_chat_id,c.title,c.username,cm.role FROM channels c JOIN channel_managers cm ON cm.channel_id=c.id WHERE cm.user_id=? AND c.status='active' ORDER BY c.title").bind(auth.user.id).all();
+        const channels = await Promise.all((result.results||[]).map(async c => {
+          let members=null, hasPhoto=false;
+          try { members=await telegramApi(env,"getChatMemberCount",{chat_id:c.telegram_chat_id}); } catch {}
+          try { const chat=await telegramApi(env,"getChat",{chat_id:c.telegram_chat_id}); hasPhoto=Boolean(chat.photo?.big_file_id||chat.photo?.small_file_id); } catch {}
+          return {id:c.id,title:c.title,username:c.username,role:c.role,members,hasPhoto,photoUrl:hasPhoto?"/api/channels/"+c.id+"/photo":null};
+        }));
+        return json({channels});
+      }
+      const channelPhotoMatch = path.match(/^\\/api\\/channels\\/([A-Fa-f0-9-]{36})\\/photo$/);
+      if (request.method === "GET" && channelPhotoMatch) {
+        const auth = await authenticated(request,env);
+        if (auth.error) return fail(auth.error,auth.status);
+        const channel=await env.DB.prepare("SELECT c.telegram_chat_id FROM channels c JOIN channel_managers cm ON cm.channel_id=c.id WHERE c.id=? AND cm.user_id=?").bind(channelPhotoMatch[1],auth.user.id).first();
+        if (!channel) return fail("Channel not found",404);
+        const chat=await telegramApi(env,"getChat",{chat_id:channel.telegram_chat_id});
+        const fileId=chat.photo?.big_file_id||chat.photo?.small_file_id;
+        if (!fileId) return fail("Channel photo not found",404);
+        const file=await telegramApi(env,"getFile",{file_id:fileId});
+        const upstream=await fetch("https://api.telegram.org/file/bot"+env.BOT_TOKEN+"/"+file.file_path);
+        if (!upstream.ok||!upstream.body) return fail("Channel photo unavailable",502);
+        return new Response(upstream.body,{headers:{"content-type":"image/jpeg","cache-control":"private, max-age=3600","x-content-type-options":"nosniff"}});
       }
       const pageDetailMatch = path.match(/^\/api\/pages\/([A-Za-z0-9_-]+)$/);
       if (request.method === "GET" && pageDetailMatch) {
