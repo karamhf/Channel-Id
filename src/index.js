@@ -85,8 +85,8 @@ async function isRequiredChannelMember(env, telegramId) {
   return true;
 }
 async function sendMainMenu(env, chatId, firstName="") {
-  const greeting=firstName ? "هلا "+firstName+"!\\n\\n" : "";
-  const messageText=greeting+"مرحباً بيك في CHANNEL ID\\nمساحة خاصة لقناتك، تصممها بهويتك وتتحكم بكل تفاصيلها.\\n\\nشنو تحب تسوي؟";
+  const greeting=firstName ? "هلا "+firstName+"!\n\n" : "";
+  const messageText=greeting+"مرحباً بيك في CHANNEL ID\nمساحة خاصة لقناتك، تصممها بهويتك وتتحكم بكل تفاصيلها.\n\nشنو تحب تسوي؟";
   try {
     await telegramApi(env,"sendMessage",{chat_id:chatId,text:messageText,reply_markup:{inline_keyboard:[
       [{text:"✦ فتح مساحة العمل",web_app:{url:"https://channel-id-api.karamcamn.workers.dev/app"}}],
@@ -95,7 +95,7 @@ async function sendMainMenu(env, chatId, firstName="") {
     ]}});
   } catch (error) {
     try { await env.DB.prepare("INSERT INTO worker_diagnostics (stage,message) VALUES (?,?)").bind("menu_keyboard_fallback",String(error&&error.message||"unknown").slice(0,500)).run(); } catch {}
-    await telegramApi(env,"sendMessage",{chat_id:chatId,text:messageText+"\\n\\nفتح التطبيق: https://channel-id-api.karamcamn.workers.dev/app"});
+    await telegramApi(env,"sendMessage",{chat_id:chatId,text:messageText+"\n\nفتح التطبيق: https://channel-id-api.karamcamn.workers.dev/app"});
   }
 }
 async function sendHelp(env, chatId) {
@@ -308,7 +308,7 @@ async function handleBotUpdate(request, env) {
   }
   if (text.startsWith("/help")) { await sendHelp(env,message.chat.id); return json({ok:true}); }
   if (text.startsWith("/link")) {
-    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"ربط قناتك\\n\\nاضغط الزر أدناه واختر القناة التي تملكها. سيطلب تيليغرام إضافة البوت بصلاحية النشر حتى يتمكن من نشر الصفحة بعد موافقتك.\\n\\nما تحتاج تنشر أي رمز أو رسالة داخل القناة.",reply_markup:{keyboard:[[{text:"اختيار قناتي",request_chat:{request_id:Math.floor(Date.now()%2000000000)+1,chat_is_channel:true,user_administrator_rights:{can_manage_chat:true},bot_administrator_rights:{can_manage_chat:true,can_post_messages:true},bot_is_member:false}}]],resize_keyboard:true,one_time_keyboard:true}});
+    await telegramApi(env,"sendMessage",{chat_id:message.chat.id,text:"ربط قناتك\n\nاضغط الزر أدناه واختر القناة التي تملكها. سيطلب تيليغرام إضافة البوت بصلاحية النشر حتى يتمكن من نشر الصفحة بعد موافقتك.\n\nما تحتاج تنشر أي رمز أو رسالة داخل القناة.",reply_markup:{keyboard:[[{text:"اختيار قناتي",request_chat:{request_id:Math.floor(Date.now()%2000000000)+1,chat_is_channel:true,user_administrator_rights:{can_manage_chat:true},bot_administrator_rights:{can_manage_chat:true,can_post_messages:true},bot_is_member:false}}]],resize_keyboard:true,one_time_keyboard:true}});
     return json({ok:true});
   }
   if (text.startsWith("/library")) {
