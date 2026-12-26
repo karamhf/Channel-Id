@@ -81,7 +81,11 @@ async function telegramApi(env, method, body) {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data || !data.ok) throw new Error("Telegram API request failed");
+  if (!response.ok || !data || !data.ok) {
+    const code = data && data.error_code ? data.error_code : response.status;
+    const detail = data && data.description ? String(data.description).slice(0, 300) : "No Telegram error description";
+    throw new Error("Telegram API " + method + " failed (" + code + "): " + detail);
+  }
   return data.result;
 }
 
@@ -336,7 +340,7 @@ export default {
       if (request.method === "POST" && path === "/api/telegram/webhook") return await handleBotUpdate(request,env);
       const mediaMatch = path.match(/^\/media\/([A-Fa-f0-9-]{36})$/);
       if (request.method === "GET" && mediaMatch) return await streamTelegramMedia(env,mediaMatch[1]);
-      if (request.method === "GET" && (path === "/" || path === "/health")) {
+      if (request.method === "GET" && path === "/health") {
         const row = await env.DB.prepare("SELECT COUNT(*) AS count FROM users").first();
         return json({ service: "CHANNEL ID API", status: "ok", database: "connected", users: row.count, timestamp: new Date().toISOString() });
       }
@@ -452,11 +456,15 @@ export default {
         await env.DB.prepare("UPDATE pages SET draft_json=?,updated_at=datetime('now') WHERE id=?").bind(JSON.stringify(body.document),page.id).run();
         return json({ saved: true, pageId: page.id });
       }
-      if (env.ASSETS && (path === "/app" || path === "/app/")) { const target = new URL("/index.html", url.origin); target.search = url.search; return env.ASSETS.fetch(new Request(target, request)); }
+      if (env.ASSETS && (path === "/" || path === "/app" || path === "/app/")) { const target = new URL("/index.html", url.origin); target.search = url.search; return env.ASSETS.fetch(new Request(target, request)); }
       if (env.ASSETS && !path.startsWith("/api/") && path !== "/health") return env.ASSETS.fetch(request);
       return fail("Not found",404);
     } catch (error) {
-      console.error("CHANNEL ID API error", error && error.message ? error.message : "unknown");
+      const diagnostic = String(error && error.message ? error.message : "unknown").slice(0, 500);
+      console.error("CHANNEL ID API error", diagnostic);
+      if (path === "/api/telegram/webhook" && env && env.DB) {
+        try { await env.DB.prepare("INSERT INTO worker_diagnostics (stage,message) VALUES (?,?)").bind("telegram_webhook", diagnostic).run(); } catch {}
+      }
       return fail("Internal server error",500);
     }
   }
