@@ -247,6 +247,20 @@ async function handleBotUpdate(request, env) {
     callback: update?.callback_query?.data || null,
     hasMessage: !!update?.message
   }));
+  try {
+    const msg = update?.message || update?.edited_message || update?.channel_post || null;
+    await env.DB.prepare("INSERT INTO worker_diagnostics (stage,message) VALUES (?,?)").bind("telegram_incoming",JSON.stringify({
+      update_type:Object.keys(update||{}).join(","),
+      text:msg?.text||msg?.caption||null,
+      chat_type:msg?.chat?.type||null,
+      is_private:msg?.chat?.type==="private",
+      chat_id_present:!!msg?.chat?.id,
+      from_id_present:!!msg?.from?.id,
+      callback_data:update?.callback_query?.data||null
+    })).run();
+  } catch (e) {
+    console.error("CHANNEL ID diagnostic write failed",String(e?.message||e));
+  }
   if (update && update.callback_query) return await handleBotCallback(update.callback_query,env);
   const message = update && update.message;
   if (!message || !message.from || !message.from.id || !message.chat || !message.chat.id) return json({ ok: true });
