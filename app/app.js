@@ -50,8 +50,8 @@ function widgetCard(w,index) {
   return '<article class="editor-widget" draggable="true" data-widget="'+esc(w.id)+'"><div class="widget-head"><span class="drag">⠿</span><strong>'+esc(labels[w.type]||w.type)+'</strong><div class="widget-actions"><button class="icon-btn" data-action="up" data-index="'+index+'" '+(index===0?"disabled":"")+' aria-label="Move up">↑</button><button class="icon-btn" data-action="down" data-index="'+index+'" '+(index===documentState.widgets.length-1?"disabled":"")+' aria-label="Move down">↓</button><button class="icon-btn danger" data-action="remove" data-index="'+index+'" aria-label="Remove">×</button></div></div><div class="widget-fields">'+fields+'</div></article>';
 }
 function editorMarkup() {
-  const d=documentState;
-  return '<div class="editor-top"><button class="btn secondary" data-action="back">← Pages</button><span class="pill">DRAFT</span></div><section class="hero compact"><p class="eyebrow">استوديو الصفحة</p><h1>صمّم<br><em>هويتك.</em></h1><p class="muted">أضف العناصر وعدّل محتواها، ثم احفظ المسودة.</p></section><div class="editor-toolbar"><label>اللون الرئيسي <input id="accent" type="color" value="'+esc(d.theme?.accent||"#5267d8")+'"></label><button class="btn secondary" data-action="add">＋ إضافة عنصر</button></div><div id="widgetList">'+(d.widgets.length?d.widgets.map(widgetCard).join(""):'<div class="empty"><strong>صفحتك فارغة</strong><p>أضف أول عنصر حتى تبدأ التصميم.</p></div>')+'</div><div id="editorNotice" class="notice" hidden></div><div class="sticky-actions"><button class="btn secondary" data-action="save">حفظ المسودة</button><button class="btn" data-action="publish">طلب النشر</button></div>';
+  const d=documentState, t=d.theme||{};
+  return '<div class="editor-top"><button class="btn secondary" data-action="back">← القنوات</button><span class="pill">مساحة القناة</span></div><section class="hero compact"><p class="eyebrow">استوديو القناة</p><h1>'+esc(currentPage.title)+'</h1><p class="muted">خصص هوية قناتك ورتّب محتواها بالطريقة اللي تناسبك.</p></section><section class="design-panel"><div class="section-head"><div><h2>هوية المساحة</h2><p>غيّر الألوان والخط والتقسيم.</p></div></div><div class="design-grid"><label>اللون الرئيسي<input id="accent" type="color" value="'+esc(t.accent||"#b79a68")+'"></label><label>لون الخلفية<input id="surface" type="color" value="'+esc(t.surface||"#191e25")+'"></label><label>الخط<select id="font"><option value="Cairo" '+(t.font==="Cairo"?"selected":"")+'>Cairo</option><option value="Tajawal" '+(t.font==="Tajawal"?"selected":"")+'>Tajawal</option><option value="Amiri" '+(t.font==="Amiri"?"selected":"")+'>Amiri</option></select></label><label>تقسيم المحتوى<select id="layout"><option value="single" '+(t.layout!=="cards"?"selected":"")+'>عمود واحد</option><option value="cards" '+(t.layout==="cards"?"selected":"")+'>بطاقات</option></select></label></div></section><div class="editor-toolbar"><div><h2>محتوى القناة</h2><p class="muted small">أضف الأقسام ورتبها.</p></div><button class="btn" data-action="add">＋ إضافة قسم</button></div><div id="widgetList">'+(d.widgets.length?d.widgets.map(widgetCard).join(""):'<div class="empty"><strong>المساحة فارغة حالياً</strong><p>ابدأ بإضافة أول قسم لقناتك.</p></div>')+'</div><div id="editorNotice" class="notice" hidden></div><div class="sticky-actions"><button class="btn secondary" data-action="save">حفظ التغييرات</button><button class="btn" data-action="publish">طلب النشر</button></div>';
 }
 function renderEditor() { root.innerHTML=editorMarkup(); if(showBlockPicker){const picker=document.createElement("section");picker.className="create-panel";picker.innerHTML="<h2>اختار العنصر</h2><div class=\"grid\">"+allTypes.map(t=>"<button class=\"btn secondary\" data-type=\""+esc(t)+"\">"+esc(labels[t]||t)+"</button>").join("")+"</div><button class=\"btn secondary\" data-action=\"cancel-add\">إلغاء</button>";root.querySelector("#widgetList").before(picker);}}
 async function openEditor(id) {
@@ -62,17 +62,24 @@ async function openEditor(id) {
   renderEditor();
 }
 function renderDashboard() {
-  const channelOptions=channels.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.title)+'</option>').join("");
-  root.innerHTML='<section class="hero"><p class="eyebrow">WELCOME'+(tg?.initDataUnsafe?.user?.first_name?', '+esc(tg.initDataUnsafe.user.first_name).toUpperCase():'')+'</p><h1>Make it<br><em>yours.</em></h1><p class="muted">كل مساحات قنواتك بمكان واحد.</p></section><div class="section-head"><div><h2>صفحاتك</h2><p>افتح صفحة حتى تعدّل تصميمها.</p></div></div><div class="grid">'+(pages.length?pages.map(p=>'<button class="card page-card page-open" data-page="'+esc(p.id)+'"><span><strong>'+esc(p.title)+'</strong><small>'+esc(p.status)+' · '+esc(p.channel_id)+'</small></span><span class="pill">تعديل ←</span></button>').join(""):'<div class="empty"><strong>ما عندك صفحات بعد</strong><p>اربط قناتك من زر «ربط قناة» في البوت، وبعدها ارجع هنا وأنشئ صفحتك.</p></div>')+'</div><section class="create-panel"><h2>إنشاء صفحة</h2><p class="muted small">الحساب المجاني يتيح صفحة واحدة لكل قناة.</p><label>القناة<select id="newChannel"><option value="">اختر قناة مرتبطة…</option>'+channelOptions+'</select></label><label>عنوان الصفحة<input id="newTitle" maxlength="100" placeholder="قناتي"></label><button class="btn" data-action="create" '+(!channels.length?"disabled":"")+' >إنشاء الصفحة</button></section><div class="section-head"><div><h2>القوالب</h2><p>قوالب تساعدك تبدأ تصميمك.</p></div></div><div class="grid">'+templates.map(t=>'<article class="card"><span class="pill">'+esc(t.access_level)+'</span><h3>'+esc(t.name)+'</h3><p>'+esc(t.description||"A starting point for your channel هويتك.")+'</p></article>').join("")+'</div><div class="section-head"><div><h2>مكتبة الوسائط</h2><p>أرسل الصور والملفات الصوتية إلى البوت حتى تستخدمها بصفحتك.</p></div></div><div class="grid">'+(media.length?media.map(m=>'<div class="card"><strong>'+esc(m.file_name||m.title||m.media_type)+'</strong><p>'+esc(m.media_type)+' · '+Math.round((m.size_bytes||0)/1024)+' KB</p></div>').join(""):'<div class="empty"><strong>المكتبة فارغة</strong><p>أرسل الوسائط إلى بوت CHANNEL ID.</p></div>')+'</div>';
+  root.innerHTML='<section class="hero"><p class="eyebrow">CHANNEL ID · STUDIO</p><h1>قنواتك،<br><em>بهويتك.</em></h1><p class="muted">اختار قناة حتى تدير مساحتها وتخصص شكلها.</p></section><div class="section-head"><div><h2>القنوات المرتبطة</h2><p>'+channels.length+' قناة مرتبطة بحسابك</p></div><span class="pill">قنواتي</span></div><div class="channel-list">'+(channels.length?channels.map(c=>'<button class="channel-card" data-channel="'+esc(c.id)+'"><span class="channel-avatar">'+(c.photoUrl?'<img src="'+esc(c.photoUrl)+'" alt="">':esc((c.title||"C").trim().slice(0,1).toUpperCase()))+'</span><span class="channel-info"><strong>'+esc(c.title)+'</strong><small>'+(c.username?'@'+esc(c.username)+' · ':'')+(c.members==null?'عدد المشتركين غير متاح':Number(c.members).toLocaleString("en-US")+' مشترك')+'</small><small class="channel-state">'+(pages.some(p=>p.channel_id===c.id)?'مساحتك جاهزة · اضغط للتعديل':'جاهزة للتصميم · اضغط للبدء')+'</small></span><span class="channel-arrow">←</span></button>').join(""):'<div class="empty"><strong>ماكو قنوات مرتبطة بعد</strong><p>اربط قناتك من البوت، وراح تظهر هنا مباشرة.</p></div>')+'</div><div class="section-head"><div><h2>مكتبة الوسائط</h2><p>الصور والملفات اللي أرسلتها للبوت.</p></div></div><div class="grid">'+(media.length?media.slice(0,6).map(m=>'<div class="card"><strong>'+esc(m.file_name||m.title||m.media_type)+'</strong><p>'+esc(m.media_type)+' · '+Math.round((m.size_bytes||0)/1024)+' KB</p></div>').join(""):'<div class="empty"><strong>المكتبة فارغة</strong><p>أرسل صورك وملفاتك إلى البوت حتى تستخدمها في مساحة القناة.</p></div>')+'</div>';
+}
+async function openChannel(channelId) {
+  const channel=channels.find(c=>c.id===channelId);
+  if(!channel) throw new Error("القناة غير موجودة.");
+  const existing=pages.find(p=>p.channel_id===channelId);
+  if(existing){await openEditor(existing.id);return;}
+  const result=await api("/api/pages",{method:"POST",body:JSON.stringify({channelId,title:channel.title})});
+  await openEditor(result.page.id);
 }
 async function loadDashboard() {
   if(!tg?.initData){connection.textContent="افتحه من تيليغرام";root.innerHTML='<section class="hero"><p class="eyebrow">تطبيق تيليغرام المصغّر</p><h1>Your channel.<br><em>Your space.</em></h1><p class="muted">Open this page from the CHANNEL ID bot to manage your pages.</p></section><div class="empty"><strong>تحتاج جلسة تيليغرام</strong><p>لوحة التحكم تعمل من داخل تيليغرام.</p></div>';return;}
   connection.textContent="التحقق من الجلسة…";
   await api("/api/auth/telegram",{method:"POST",body:"{}"});
   connection.textContent="تحميل المساحات…";
-  const results=await Promise.all([api("/api/pages"),api("/api/channels"),api("/api/templates"),api("/api/media")]);
+  const results=await Promise.all([api("/api/pages"),api("/api/channels"),api("/api/media")]);
   connection.textContent="متصل";
-  pages=results[0].pages||[];channels=results[1].channels||[];templates=results[2].templates||[];media=results[3].media||[];
+  pages=results[0].pages||[];channels=results[1].channels||[];media=results[2].media||[];
   renderDashboard();
 }
 function collectDocument() {
@@ -87,7 +94,7 @@ function collectDocument() {
       } else w.properties[key]=input.value;
     });
   });
-  documentState.theme={...(documentState.theme||{}),accent:document.querySelector("#accent")?.value||documentState.theme?.accent||"#5267d8"};
+  documentState.theme={...(documentState.theme||{}),accent:document.querySelector("#accent")?.value||"#b79a68",surface:document.querySelector("#surface")?.value||"#191e25",font:document.querySelector("#font")?.value||"Cairo",layout:document.querySelector("#layout")?.value||"single"};
   return {schemaVersion:1,theme:documentState.theme,widgets};
 }
 async function saveDraft() {
@@ -105,8 +112,8 @@ root.addEventListener("click",async e=>{
     if(action==="back"||action==="retry"){connection.textContent="جارٍ إعادة الاتصال…";await loadDashboard();}
     if(action==="create"){
       const channelId=document.querySelector("#newChannel")?.value,title=document.querySelector("#newTitle")?.value.trim();
-      if(!channelId||!title)throw new Error("اختر قناة واكتب عنوان الصفحة.");
-      const result=await api("/api/pages",{method:"POST",body:JSON.stringify({channelId,title})});
+      if(!channelId)throw new Error("اختر قناة أولاً.");
+      const result=await api("/api/pages",{method:"POST",body:JSON.stringify({channelId,title:channels.find(c=>c.id===channelId)?.title||"قناتي"})});
       await openEditor(result.page.id);
     }
     if(action==="add"){showBlockPicker=true;renderEditor();}
