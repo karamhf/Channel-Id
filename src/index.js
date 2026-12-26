@@ -383,13 +383,23 @@ export default {
         const auth = await authenticated(request,env);
         if (auth.error) return fail(auth.error,auth.status);
         const result = await env.DB.prepare("SELECT c.id,c.telegram_chat_id,c.title,c.username,cm.role FROM channels c JOIN channel_managers cm ON cm.channel_id=c.id WHERE cm.user_id=? AND c.status='active' ORDER BY c.title").bind(auth.user.id).all();
-        const channels = await Promise.all((result.results||[]).map(async c => {
-          let members=null, hasPhoto=false;
-          try { members=await telegramApi(env,"getChatMemberCount",{chat_id:c.telegram_chat_id}); } catch {}
-          try { const chat=await telegramApi(env,"getChat",{chat_id:c.telegram_chat_id}); hasPhoto=Boolean(chat.photo?.big_file_id||chat.photo?.small_file_id); } catch {}
-          return {id:c.id,title:c.title,username:c.username,role:c.role,members,hasPhoto,photoUrl:hasPhoto?"/api/channels/"+c.id+"/photo":null};
+        // Keep the workspace list independent from Telegram's upstream API latency.
+        // Live channel metadata is loaded separately after the editor is already usable.
+        const channels = (result.results||[]).map(c => ({
+          id:c.id,title:c.title,username:c.username,role:c.role,
+          telegramChatId:c.telegram_chat_id,members:null,hasPhoto:null,
+          photoUrl:"/api/channels/"+c.id+"/photo"
         }));
         return json({channels});
+      }
+      const channelStatsMatch = path.match(/^\/api\/channels\/([A-Fa-f0-9-]{36})\/stats$/);
+      if (request.method === "GET" && channelStatsMatch) {
+        const auth = await authenticated(request,env);
+        if (auth.error) return fail(auth.error,auth.status);
+        const channel = await env.DB.prepare("SELECT c.telegram_chat_id FROM channels c JOIN channel_managers cm ON cm.channel_id=c.id WHERE c.id=? AND cm.user_id=? AND c.status='active'").bind(channelStatsMatch[1],auth.user.id).first();
+        if (!channel) return fail("Channel not found",404);
+        const members = await telegramApi(env,"getChatMemberCount",{chat_id:channel.telegram_chat_id});
+        return json({members});
       }
       const channelPhotoMatch = path.match(/^\/api\/channels\/([A-Fa-f0-9-]{36})\/photo$/);
       if (request.method === "GET" && channelPhotoMatch) {
