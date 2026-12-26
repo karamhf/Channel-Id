@@ -61,10 +61,10 @@ function field(scope,k,label,type,val){
 function editWidget(){
   const w=doc.widgets.find(x=>x.id===sel),p=w.properties||={},s=w.style||={};
   const content=T[w.type][1].split(" ").filter(Boolean).map(k=>{
+    if(k==="mediaId")return field("p",k,F[k],[["","بدون"],...media.filter(m=>(w.type==="MusicPlayer"?["audio","voice"]:["photo"]).includes(m.media_type)).map(m=>[m.id,m.title||m.file_name||m.id.slice(0,8)])],p[k]||"");
     const typ=k==="frame"?(w.type==="ChannelPhoto"?[["circle","دائري"],["rounded","مستدير"],["square","مربع"]]:[["card","بطاقة"],["pill","كبسولة"],["square","مربع"]]):k==="borderColor"?"color":k==="border"||k==="height"||k==="dim"?"number":["text","bio","urls"].includes(k)?"area":k==="date"?"datetime-local":"text";
     return field("p",k,F[k]||({frame:"شكل الإطار",border:"سماكة الإطار",borderColor:"لون الإطار"}[k]||k),typ,p[k]??(k==="frame"?(w.type==="ChannelPhoto"?"circle":"card"):k==="border"?2:k==="borderColor"?"#7c6cff":""));
-    if(k==="mediaId")return field("p",k,F[k],[["","بدون"],...media.filter(m=>(w.type==="MusicPlayer"?["audio","voice"]:["photo"]).includes(m.media_type)).map(m=>[m.id,m.title||m.file_name||m.id.slice(0,8)])],p[k]||"");
-    return field("p",k,F[k],["text","bio","urls"].includes(k)?"area":k==="date"?"datetime-local":k==="height"||k==="dim"?"number":"text",p[k]??"");
+
   }).join("");
   sheet(`<div class="sheet-title"><b>${T[w.type][0]}</b><small>تخصيص العنصر</small></div>${content}<h4>المظهر</h4><div class="two">${field("s","color","لون النص","color",s.color||"#eef0f7")}${field("s","bg","لون الخلفية","color",s.bg||"#222838")}${field("s","size","حجم الخط","range",s.size||15).replace("<input","<input min=10 max=36")}${field("s","radius","استدارة الإطار","range",s.radius??18).replace("<input","<input min=0 max=48")}${field("s","pad","المساحة الداخلية","range",s.pad??16).replace("<input","<input min=0 max=48")}${field("s","w","العرض %","range",s.w??100).replace("<input","<input min=20 max=100")}${field("s","border","سماكة الحد","range",s.border??0).replace("<input","<input min=0 max=10")}${field("s","borderColor","لون الحد","color",s.borderColor||"#7c6cff")}${field("s","align","المحاذاة",[["center","وسط"],["right","يمين"],["left","يسار"]],s.align||"center")}</div><div class="tool-row">${btn("alignLeft","يسار","alt")}${btn("alignCenter","توسيط","alt")}${btn("alignRight","يمين","alt")}${btn("up","↑","alt")} ${btn("down","↓","alt")} ${btn("copy","نسخ","alt")} ${btn("reset","إعادة","alt")} ${btn("del","حذف","danger")}</div>`);
 }
