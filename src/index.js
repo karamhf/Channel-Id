@@ -47,7 +47,7 @@ async function verifyTelegram(initData, botToken) {
   if (!receivedHash || !Number.isFinite(authDate) || Math.abs(Date.now() / 1000 - authDate) > 86400) return null;
   params.delete("hash");
   const check = Array.from(params.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([k,v]) => k + "=" + v).join("\n");
-  const secret = await hmac(new TextEncoder().encode(botToken), new TextEncoder().encode("WebAppData"));
+  const secret = await hmac(new TextEncoder().encode("WebAppData"), new TextEncoder().encode(botToken));
   const calculated = hex(await hmac(secret, new TextEncoder().encode(check)));
   if (!equal(calculated, receivedHash)) return null;
   try {
