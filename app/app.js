@@ -48,7 +48,7 @@ const snap=()=>{undo.push(JSON.stringify(doc));if(undo.length>30)undo.shift();tg
 const draw=()=>{$("#view").innerHTML=view(doc,true)};
 function editor(){
   sel=null;move=false;chan=channels.find(c=>c.id===page.channel_id)||{};
-  root.innerHTML=`<div class="editor-head"><div class="row">${btn("home","← القنوات","alt")}<div class="head-title"><b>${esc(page.title)}</b><small>CHANNEL ID · ${esc(chan.username?"@"+chan.username:chan.telegramChatId||chan.id||"")}</small></div><span class="status-chip">${esc(({draft:"مسودة",published:"منشورة",pending:"بانتظار الموافقة",suspended:"موقوفة"})[page.status]||page.status||"مسودة")}</span></div><p class="muted">اضغط على العنصر لتعديله، أو اختر التحريك لسحبه وترتيبه.</p></div><div id="view"></div><div class="bar">${btn("add","＋ العناصر")}${btn("move","✥ تحريك","alt")}${btn("theme","🎨 التصميم","alt")}${btn("undo","↶","alt")}${btn("save","حفظ","alt")}${btn("publish","طلب النشر")}</div><div id="sheet"></div>`;
+  root.innerHTML=`<div class="editor-head"><div class="row">${btn("home","← القنوات","alt")}<div class="head-title"><b>${esc(page.title)}</b><small>CHANNEL ID · ${esc(chan.username?"@"+chan.username:chan.telegramChatId||chan.id||"")}</small></div><span class="status-chip">${esc(({draft:"مسودة",published:"منشورة",pending:"بانتظار الموافقة",approved:"تمت الموافقة",rejected:"مرفوض",suspended:"موقوفة"})[page.latestPublication||page.status]||page.latestPublication||page.status||"مسودة")}</span></div><p class="muted">اضغط على العنصر لتعديله، أو اختر التحريك لسحبه وترتيبه.</p></div><div id="view"></div><div class="bar">${btn("add","＋ العناصر")}${btn("move","✥ تحريك","alt")}${btn("theme","🎨 التصميم","alt")}${btn("undo","↶","alt")}${btn("save","حفظ","alt")}${btn("publish","طلب النشر")}</div><div id="sheet"></div>`;
   draw();
 }
 const sheet=h=>{$("#sheet").innerHTML=`<div class="row"><span></span>${btn("close","تم ✓")}</div>${h}`};
@@ -127,7 +127,7 @@ root.addEventListener("click",async e=>{
     }
     if(a==="save"){await save();tg.disableClosingConfirmation?.();tg.showAlert("تم الحفظ ✓")}
     if(a==="publish"){await save();sheet(`<div class="sheet-title"><b>مراجعة النشر</b><small>صفحتك جاهزة لإرسال طلب الموافقة</small></div><p>سيصل طلب إلى محادثة البوت. لن تُنشر الصفحة إلا بعد موافقتك من تيليجرام.</p><p class="muted">القناة: ${esc(chan.title||chan.username||"قناتك")}</p><div class="tool-row">${btn("confirmPublish","إرسال طلب الموافقة")}${btn("close","رجوع","alt")}</div>`)}
-    if(a==="confirmPublish"){await api(`/api/pages/${page.id}/publish-request`,"POST",{});page.status="pending";editor();tg.showAlert("تم إرسال طلب النشر. افتح محادثة البوت واضغط موافقة حتى تظهر الصفحة بالقناة.")}
+    if(a==="confirmPublish"){await api(`/api/pages/${page.id}/publish-request`,"POST",{});page.latestPublication="pending";editor();tg.showAlert("تم إرسال طلب النشر. افتح محادثة البوت واضغط موافقة حتى تظهر الصفحة بالقناة.")}
     if(["alignLeft","alignCenter","alignRight"].includes(a)){snap();const w=doc.widgets[i];w.style||={};const width=num(w.style.w,20,100,100);w.style.x=a==="alignCenter"?0:a==="alignLeft"?-((100-width)/2):((100-width)/2);w.style.y=0;draw();editWidget()}
   }catch(err){tg?.showAlert?tg.showAlert(err.message):alert(err.message)}
 });
