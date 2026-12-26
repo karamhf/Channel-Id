@@ -358,14 +358,12 @@ export default {
         const pageId = decodeURIComponent(path.slice("/api/public/".length));
         if (!pageId || pageId.length > 128) return fail("Invalid page identifier");
         const row = await env.DB.prepare(
-          "SELECT p.id,p.channel_id,c.telegram_chat_id,p.title,p.slug,p.status,v.version_number,v.schema_version,v.document_json FROM pages p JOIN channels c ON c.id=p.channel_id JOIN page_versions v ON v.id=p.published_version_id WHERE (p.id=? OR p.slug=?) AND p.status='published' LIMIT 1"
+          "SELECT p.id,p.channel_id,c.telegram_chat_id,c.username,p.title,p.slug,p.status,v.version_number,v.schema_version,v.document_json FROM pages p JOIN channels c ON c.id=p.channel_id JOIN page_versions v ON v.id=p.published_version_id WHERE (p.id=? OR p.slug=?) AND p.status='published' LIMIT 1"
         ).bind(pageId,pageId).first();
         if (!row) return fail("Page not found",404);
         let document;
         try { document = JSON.parse(row.document_json); } catch { return fail("Published page is unavailable",500); }
-        const channel={members:null,photoUrl:null};
-        try { channel.members=await telegramApi(env,"getChatMemberCount",{chat_id:row.telegram_chat_id}); } catch {}
-        try { if((await telegramApi(env,"getChat",{chat_id:row.telegram_chat_id})).photo) channel.photoUrl="/api/channels/"+row.channel_id+"/photo"; } catch {}
+        const channel={members:null,photoUrl:"/api/channels/"+row.channel_id+"/photo",telegramChatId:row.telegram_chat_id,username:row.username};
         return json({ page: { channel, id: row.id, title: row.title, slug: row.slug, version: row.version_number, schemaVersion: row.schema_version, document } });
       }
       if (request.method === "POST" && path === "/api/auth/telegram") {
