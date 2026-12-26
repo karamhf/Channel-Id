@@ -421,7 +421,8 @@ export default {
         if (!manager) return fail("You do not manage this page",403);
         let document;
         try { document=JSON.parse(page.draft_json); } catch { return fail("Draft is unavailable",500); }
-        return json({page:{...page,title:page.channel_title,draft_json:undefined,document}});
+        const latestPublication = await env.DB.prepare("SELECT status FROM publications WHERE page_id=? ORDER BY rowid DESC LIMIT 1").bind(page.id).first();
+        return json({page:{...page,title:page.channel_title,draft_json:undefined,document,latestPublication:latestPublication?.status||null}});
       }
       if (request.method === "GET" && path === "/api/pages") {
         const auth = await authenticated(request, env);
