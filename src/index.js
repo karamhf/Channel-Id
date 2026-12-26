@@ -513,6 +513,7 @@ export default {
       console.error("CHANNEL ID API error", diagnostic);
       if (path === "/api/telegram/webhook" && env && env.DB) {
         try { await env.DB.prepare("INSERT INTO worker_diagnostics (stage,message) VALUES (?,?)").bind("telegram_webhook", diagnostic).run(); } catch {}
+        if (diagnostic.includes("USER_RIGHTS_MISSING")) return json({ok:true,acknowledged:true});
       }
       return fail("Internal server error",500);
     }
