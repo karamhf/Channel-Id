@@ -1,28 +1,109 @@
 {
-  "schemaVersion": 1,
-  "widgets": [
-    {"type":"ProfileCard","access":"free"},
-    {"type":"AboutMe","access":"free"},
-    {"type":"Avatar","access":"free"},
-    {"type":"SocialLinks","access":"free"},
-    {"type":"Biography","access":"free"},
-    {"type":"PersonalInformation","access":"free"},
-    {"type":"Image","access":"free"},
-    {"type":"Gallery","access":"premium"},
-    {"type":"ImageBanner","access":"free"},
-    {"type":"VideoGallery","access":"premium"},
-    {"type":"MusicPlayer","access":"premium"},
-    {"type":"Clock","access":"free"},
-    {"type":"Countdown","access":"free"},
-    {"type":"Statistics","access":"premium"},
-    {"type":"InformationCard","access":"free"},
-    {"type":"CustomText","access":"free"},
-    {"type":"Divider","access":"free"},
-    {"type":"Spacer","access":"free"},
-    {"type":"Buttons","access":"free"},
-    {"type":"Cards","access":"free"},
-    {"type":"Containers","access":"premium"},
-    {"type":"BackgroundSections","access":"premium"},
-    {"type":"ColorBlocks","access":"free"}
-  ]
+ "schemaVersion": 1,
+ "widgets": [
+  {
+   "type": "ProfileCard",
+   "access": "free"
+  },
+  {
+   "type": "AboutMe",
+   "access": "free"
+  },
+  {
+   "type": "Avatar",
+   "access": "free"
+  },
+  {
+   "type": "SocialLinks",
+   "access": "free"
+  },
+  {
+   "type": "Biography",
+   "access": "free"
+  },
+  {
+   "type": "PersonalInformation",
+   "access": "free"
+  },
+  {
+   "type": "Image",
+   "access": "free"
+  },
+  {
+   "type": "Gallery",
+   "access": "premium"
+  },
+  {
+   "type": "ImageBanner",
+   "access": "free"
+  },
+  {
+   "type": "VideoGallery",
+   "access": "premium"
+  },
+  {
+   "type": "MusicPlayer",
+   "access": "premium"
+  },
+  {
+   "type": "Clock",
+   "access": "free"
+  },
+  {
+   "type": "Countdown",
+   "access": "free"
+  },
+  {
+   "type": "Statistics",
+   "access": "premium"
+  },
+  {
+   "type": "InformationCard",
+   "access": "free"
+  },
+  {
+   "type": "CustomText",
+   "access": "free"
+  },
+  {
+   "type": "Divider",
+   "access": "free"
+  },
+  {
+   "type": "Spacer",
+   "access": "free"
+  },
+  {
+   "type": "Buttons",
+   "access": "free"
+  },
+  {
+   "type": "Cards",
+   "access": "free"
+  },
+  {
+   "type": "Containers",
+   "access": "premium"
+  },
+  {
+   "type": "BackgroundSections",
+   "access": "premium"
+  },
+  {
+   "type": "ColorBlocks",
+   "access": "free"
+  },
+  {
+   "type": "ChannelPhoto",
+   "access": "free"
+  },
+  {
+   "type": "ChannelMembers",
+   "access": "free"
+  },
+  {
+   "type": "ContactBot",
+   "access": "free"
+  }
+ ]
 }
