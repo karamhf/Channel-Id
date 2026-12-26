@@ -38,7 +38,7 @@ function view(d,edit){
   const t=d.theme||{},r=num(t.radius,0,40,18);
   const blocks=d.widgets.map(w=>{const s=w.style||{},bare=["Spacer","Divider","ChannelPhoto"].includes(w.type);
     return `<div class="w${w.id===sel?" sel":""}" data-id="${esc(w.id)}" style="${bare?"border:0;":""}width:${num(s.w,30,100,100)}%;justify-self:center;left:${num(s.x,-100,100,0)}cqw;top:${num(s.y,-3000,3000,0)}px;border-radius:${num(s.radius,0,40,r)}px;background:${hex(s.bg)||(bare?"transparent":hex(t.card)||"#ffffff0d")};color:${hex(s.color)||"inherit"};font-size:${num(s.size,10,36,15)}px;text-align:${["right","center","left"].includes(s.align)?s.align:"center"};padding:${num(s.pad,0,48,16)}px">${inner(w,edit)}</div>`}).join("");
-  return `<div class="page ${t.layout==="cards"?"cards":""} ${edit?"edit":""} ${edit&&move?"move":""}" style="background:${hex(t.surface)||"#151925"};color:${hex(t.text)||"#eef0f7"};font-family:${["Cairo","Tajawal","Amiri"].includes(t.font)?t.font:"Cairo"};gap:${num(t.gap,0,40,12)}px;--pa:${hex(t.accent)||"#7c6cff"}">${blocks||"<p>المساحة فارغة</p>"}</div>`;
+  return `<div class="page ${t.layout==="cards"?"cards":""} ${edit?"edit":""} ${edit&&move?"move":""}" style="background:${hex(t.surface)||"#151925"};color:${hex(t.text)||"#eef0f7"};font-family:${["Cairo","Tajawal","Amiri","Arial","system-ui"].includes(t.font)?t.font:"Cairo"};gap:${num(t.gap,0,40,12)}px;--pa:${hex(t.accent)||"#7c6cff"}">${blocks||"<p>المساحة فارغة</p>"}</div>`;
 }
 setInterval(()=>{document.querySelectorAll("[data-clock]").forEach(e=>e.textContent=new Date().toLocaleTimeString("ar-IQ"));
   document.querySelectorAll("[data-cd]").forEach(e=>{const s=Math.max(0,(new Date(e.dataset.cd)-Date.now())/1000|0)||0;e.textContent=`${s/86400|0} يوم ${(s/3600|0)%24} ساعة ${(s/60|0)%60} دقيقة ${s%60} ثانية`})},1000);
@@ -61,15 +61,16 @@ function field(scope,k,label,type,val){
 function editWidget(){
   const w=doc.widgets.find(x=>x.id===sel),p=w.properties||={},s=w.style||={};
   const content=T[w.type][1].split(" ").filter(Boolean).map(k=>{
-    const typ=k==="frame"?(w.type==="ChannelPhoto"?[["circle","دائري"],["rounded","مستدير"],["square","مربع"]]:[["card","بطاقة"],["pill","كبسولة"],["square","مربع"]]):k==="borderColor"?"color":k==="border"||k==="height"||k==="dim"?"number":["text","bio","urls"].includes(k)?"area":k==="date"?"datetime-local":"text"; return field("p",k,F[k]||({frame:"شكل الإطار",border:"سماكة الإطار",borderColor:"لون الإطار"}[k]||k),typ,p[k]??(k==="frame"?(w.type==="ChannelPhoto"?"circle":"card"):k==="border"?2:k==="borderColor"?"#7c6cff":""));
+    const typ=k==="frame"?(w.type==="ChannelPhoto"?[["circle","دائري"],["rounded","مستدير"],["square","مربع"]]:[["card","بطاقة"],["pill","كبسولة"],["square","مربع"]]):k==="borderColor"?"color":k==="border"||k==="height"||k==="dim"?"number":["text","bio","urls"].includes(k)?"area":k==="date"?"datetime-local":"text";
+    return field("p",k,F[k]||({frame:"شكل الإطار",border:"سماكة الإطار",borderColor:"لون الإطار"}[k]||k),typ,p[k]??(k==="frame"?(w.type==="ChannelPhoto"?"circle":"card"):k==="border"?2:k==="borderColor"?"#7c6cff":""));
     if(k==="mediaId")return field("p",k,F[k],[["","بدون"],...media.filter(m=>(w.type==="MusicPlayer"?["audio","voice"]:["photo"]).includes(m.media_type)).map(m=>[m.id,m.title||m.file_name||m.id.slice(0,8)])],p[k]||"");
     return field("p",k,F[k],["text","bio","urls"].includes(k)?"area":k==="date"?"datetime-local":k==="height"||k==="dim"?"number":"text",p[k]??"");
   }).join("");
-  sheet(`<b>${T[w.type][0]}</b>${content}<div class="two">${field("s","color","لون النص","color",s.color||"#eef0f7")}${field("s","bg","لون الخلفية","color",s.bg||"#222838")}${field("s","size","حجم الخط","range",s.size||15).replace("<input","<input min=10 max=36")}${field("s","radius","تدوير الحواف","range",s.radius??18).replace("<input","<input min=0 max=40")}${field("s","pad","الحشوة","range",s.pad??16).replace("<input","<input min=0 max=48")}${field("s","w","العرض %","range",s.w??100).replace("<input","<input min=30 max=100")}${field("s","align","المحاذاة",[["center","وسط"],["right","يمين"],["left","يسار"]],s.align||"center")}</div>${btn("up","↑","alt")} ${btn("down","↓","alt")} ${btn("copy","نسخ","alt")} ${btn("reset","إعادة الضبط","alt")} ${btn("del","حذف","alt")}`);
+  sheet(`<div class="sheet-title"><b>${T[w.type][0]}</b><small>تخصيص العنصر</small></div>${content}<h4>المظهر</h4><div class="two">${field("s","color","لون النص","color",s.color||"#eef0f7")}${field("s","bg","لون الخلفية","color",s.bg||"#222838")}${field("s","size","حجم الخط","range",s.size||15).replace("<input","<input min=10 max=36")}${field("s","radius","استدارة الإطار","range",s.radius??18).replace("<input","<input min=0 max=48")}${field("s","pad","المساحة الداخلية","range",s.pad??16).replace("<input","<input min=0 max=48")}${field("s","w","العرض %","range",s.w??100).replace("<input","<input min=20 max=100")}${field("s","border","سماكة الحد","range",s.border??0).replace("<input","<input min=0 max=10")}${field("s","borderColor","لون الحد","color",s.borderColor||"#7c6cff")}${field("s","align","المحاذاة",[["center","وسط"],["right","يمين"],["left","يسار"]],s.align||"center")}</div><div class="tool-row">${btn("alignLeft","يسار","alt")}${btn("alignCenter","توسيط","alt")}${btn("alignRight","يمين","alt")}${btn("up","↑","alt")} ${btn("down","↓","alt")} ${btn("copy","نسخ","alt")} ${btn("reset","إعادة","alt")} ${btn("del","حذف","danger")}</div>`);
 }
 function editTheme(){
   const t=doc.theme||={};
-  sheet(`<div class="two">${[["accent","لون الأزرار","#7c6cff"],["surface","خلفية الصفحة","#151925"],["text","لون النص","#eef0f7"],["card","لون البطاقات","#222838"]].map(([k,l,d])=>field("t",k,l,"color",t[k]||d)).join("")}${field("t","font","الخط",[["Cairo","Cairo"],["Tajawal","Tajawal"],["Amiri","Amiri"]],t.font)}${field("t","layout","التقسيم",[["single","عمود"],["cards","عمودين"]],t.layout)}${field("t","radius","تدوير الحواف","number",t.radius??18)}${field("t","gap","المسافة بين العناصر","number",t.gap??12)}</div>`);
+  sheet(`<div class="sheet-title"><b>تصميم الصفحة</b><small>شاهد التغيير مباشرة في المعاينة</small></div><div class="two">${[["accent","لون الأزرار","#7c6cff"],["surface","خلفية الصفحة","#151925"],["text","لون النص","#eef0f7"],["card","خلفية البطاقات","#222838"]].map(([k,l,d])=>field("t",k,l,"color",t[k]||d)).join("")}${field("t","font","الخط",[["Cairo","Cairo"],["Tajawal","Tajawal"],["Amiri","Amiri"],["Arial","Arial"],["system-ui","خط الجهاز"]],t.font||"Cairo")}${field("t","layout","التخطيط",[["single","عمود واحد"],["cards","عمودين"]],t.layout||"single")}${field("t","radius","استدارة البطاقات","range",t.radius??18).replace("<input","<input min=0 max=40")}${field("t","gap","المسافة بين العناصر","range",t.gap??12).replace("<input","<input min=0 max=40")}</div><div class="palette"><b>ألوان سريعة</b><div>${["#7c6cff","#0ea5e9","#10b981","#f59e0b","#ef4444","#ec4899","#111827","#f8fafc"].map(c=>`<button class="swatch" data-color="${c}" style="background:${c}"></button>`).join("")}</div></div>`);
 }
 const save=()=>api(`/api/pages/${page.id}/draft`,"PUT",{document:doc});
 async function open(id){page=(await api("/api/pages/"+id)).page;doc=page.document;doc.widgets||=[];if(!doc.seeded){doc.widgets.unshift(...["ChannelPhoto","ChannelMembers"].filter(t=>!doc.widgets.some(w=>w.type===t)).map(type=>({id:crypto.randomUUID(),type,properties:{},style:{w:60}})));doc.seeded=true}undo=[];editor()}
@@ -89,6 +90,7 @@ async function start(){
     root.innerHTML=e.message.includes("اشترك")?`<h2>اشترك حتى تكمل 🔒</h2>${btn("join","الاشتراك بالقناة")} ${btn("retry","تحققت من الاشتراك","alt")}`:`<p>${esc(e.message)}</p>${btn("retry","إعادة المحاولة")}`;
   }
 }
+root.addEventListener("click",e=>{const sw=e.target.closest("[data-color]");if(sw){snap();doc.theme||={};doc.theme.accent=sw.dataset.color;draw();editTheme()}});
 root.addEventListener("input",e=>{
   const {s,k}=e.target.dataset;if(!s)return;const v=e.target.value,w=doc.widgets.find(x=>x.id===sel);
   if(s==="t")doc.theme[k]=v;else if(s==="s")w.style[k]=v;
@@ -136,7 +138,7 @@ root.addEventListener("pointerdown",e=>{
 const clamp=(v,a,b)=>Math.min(Math.max(b,0),Math.max(Math.min(a,0),v));
 root.addEventListener("pointermove",e=>{
   if(!drag)return;const {b,s}=drag;if(!drag.moved){snap();drag.moved=true}
-  s.x=+(drag.x+clamp(e.clientX-drag.X,drag.l,drag.r)/drag.pw*100).toFixed(2);s.y=Math.round(drag.y+clamp(e.clientY-drag.Y,drag.u,drag.d));
+  s.x=+(Math.round((drag.x+clamp(e.clientX-drag.X,drag.l,drag.r)/drag.pw*100)/2)*2).toFixed(2);s.y=Math.round((drag.y+clamp(e.clientY-drag.Y,drag.u,drag.d))/8)*8;
   b.style.left=s.x+"cqw";b.style.top=s.y+"px";
 });
 ["pointerup","pointercancel"].forEach(n=>root.addEventListener(n,()=>drag=null));
