@@ -17,8 +17,8 @@ const premiumTypes = ["Gallery","VideoGallery","MusicPlayer","Statistics","Conta
 const allTypes = [...freeTypes,...premiumTypes];
 const labels = {ProfileCard:"بطاقة شخصية",AboutMe:"نبذة عني",Avatar:"الصورة الشخصية",SocialLinks:"روابط التواصل",Biography:"السيرة التعريفية",PersonalInformation:"معلومات شخصية",Image:"صورة",ImageBanner:"صورة عريضة",Gallery:"معرض الصور (مميز)",VideoGallery:"معرض الفيديو (مميز)",MusicPlayer:"مشغل الموسيقى (مميز)",Clock:"الساعة",Countdown:"العد التنازلي",Statistics:"الإحصائيات (مميز)",InformationCard:"بطاقة معلومات",CustomText:"نص",Divider:"فاصل",Spacer:"مسافة",Buttons:"أزرار",Cards:"بطاقات",Containers:"حاويات (مميز)",BackgroundSections:"أقسام الخلفية (مميز)",ColorBlocks:"كتل لونية"};
 let pages=[], channels=[], templates=[], media=[], currentPage=null, documentState=null, showBlockPicker=false;
-const showError = message => { root.innerHTML = '<div class="notice">' + esc(message) + '</div>'; };
-const notice = (message, kind="success") => { const el=document.querySelector("#editorNotice"); if(el){el.className="notice "+kind;el.textContent=message;} };
+const showError = message => { root.innerHTML = '<div class="notice error">' + esc(message) + '</div><button class="btn secondary" type="button" data-action="back">العودة</button>'; };
+const notice = (message, kind="success") => { const el=document.querySelector("#editorNotice"); if(el){el.hidden=false;el.className="notice "+kind;el.textContent=message;} };
 function widgetDefaults(type) {
   const properties = {};
   if (["CustomText","Biography","AboutMe"].includes(type)) Object.assign(properties,{text:"اكتب شيئاً عن قناتك..."});
@@ -90,7 +90,7 @@ root.addEventListener("click",async e=>{
   const pageButton=e.target.closest("[data-page]");
   if(pageButton){try{await openEditor(pageButton.dataset.page);}catch(err){showError(err.message);}return;}
   const typeButton=e.target.closest("[data-type]"); if(typeButton){documentState.widgets.push(widgetDefaults(typeButton.dataset.type));showBlockPicker=false;renderEditor();return;}
-  const button=e.target.closest("[data-action]"); if(!button)return;
+  const button=e.target.closest("[data-action]"); if(!button || button.disabled)return;
   const action=button.dataset.action;
   try {
     if(action==="back"){await loadDashboard();}
@@ -107,9 +107,9 @@ root.addEventListener("click",async e=>{
       const i=Number(button.dataset.index),j=action==="up"?i-1:i+1;
       [documentState.widgets[i],documentState.widgets[j]]=[documentState.widgets[j],documentState.widgets[i]];renderEditor();
     }
-    if(action==="save"){button.disabled=true;await saveDraft();button.disabled=false;}
+    if(action==="save"){button.disabled=true;button.textContent="جارٍ الحفظ…";await saveDraft();button.disabled=false;button.textContent="حفظ المسودة";}
     if(action==="publish"){await saveDraft();await api("/api/pages/"+currentPage.id+"/publish-request",{method:"POST",body:"{}"});notice("تم إرسال طلب النشر. لازم توافق عليه من محادثة البوت.","success");}
-  } catch(err){notice(err.message,"error");}
+  } catch(err){notice(err.message||"تعذّر تنفيذ العملية. حاول مرة ثانية.","error");if(button){button.disabled=false;if(action==="save")button.textContent="حفظ المسودة";}}
 });
 root.addEventListener("dragstart",e=>{const card=e.target.closest(".editor-widget");if(card){e.dataTransfer.setData("text/plain",card.dataset.widget);e.dataTransfer.effectAllowed="move";}});
 root.addEventListener("dragover",e=>{if(e.target.closest(".editor-widget"))e.preventDefault();});
